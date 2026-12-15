@@ -2,7 +2,7 @@
 layout: default
 lang: es
 title: "SDK de Ruby"
-description: "Usa Majorsilence Reporting desde Ruby — subproceso, binario AOT o FFI nativa Fiddle."
+description: "Genere informes RDL y cree documentos PDF desde Ruby con las gemas majorsilence_reporting y majorsilence_pdf (27.x preliminar)."
 ---
 
 <style>
@@ -173,26 +173,34 @@ description: "Usa Majorsilence Reporting desde Ruby — subproceso, binario AOT 
     color: var(--ink-soft);
     margin-bottom: 16px;
   }
+
+  .docs-wrap pre { overflow-x: auto; }
+  .docs-section { overflow-x: auto; }
 </style>
 
 <div class="docs-wrap">
   <a href="{{ '/es/sdks/' | relative_url }}" class="docs-back">← SDKs</a>
 
   <div class="docs-eyebrow">SDK de Ruby</div>
-  <h1 class="docs-title">majorsilence_reporting</h1>
-  <p class="docs-lead">Genera informes RDL en PDF, Excel, CSV y más desde Ruby — vía subproceso, un binario AOT, o FFI Fiddle en proceso. Ruby 3.0+. Sin dependencias de gemas en tiempo de ejecución.</p>
+  <h1 class="docs-title">Majorsilence Reporting para Ruby</h1>
+  <p class="docs-lead">Genere informes RDL y cree documentos PDF desde Ruby. Dos gemas, <code>majorsilence_reporting</code> y <code>majorsilence_pdf</code>, llaman a una biblioteca nativa dentro de su proceso Ruby.</p>
+
+  <div class="docs-note">
+      Esta página documenta la línea <strong>27.x</strong>, actualmente en <strong>versión preliminar</strong> (<code>27.0.0.alpha.16</code>). Las API y el empaquetado aún pueden cambiar. No describe 26.x.
+  </div>
 
   <div class="docs-toc">
     <div class="docs-toc-title">En esta página</div>
     <ol>
       <li><a href="#install">Instalación</a></li>
-      <li><a href="#modes">Modos de integración</a></li>
-      <li><a href="#report">Report (subproceso)</a></li>
-      <li><a href="#aot">ReportAot (binario AOT)</a></li>
-      <li><a href="#native">ReportNative (Fiddle)</a></li>
-      <li><a href="#api">API principal</a></li>
-      <li><a href="#add-data">Conjuntos de datos en memoria</a></li>
-      <li><a href="#formats">Formatos de exportación</a></li>
+      <li><a href="#native">Bibliotecas nativas</a></li>
+      <li><a href="#requirements">Requisitos</a></li>
+      <li><a href="#reports">Generar informes</a></li>
+      <li><a href="#report-api">API de informes</a></li>
+      <li><a href="#pdf">Crear PDF</a></li>
+      <li><a href="#pdf-api">API de PDF</a></li>
+      <li><a href="#errors">Errores comunes</a></li>
+      <li><a href="#links">Enlaces</a></li>
     </ol>
   </div>
 
@@ -200,139 +208,341 @@ description: "Usa Majorsilence Reporting desde Ruby — subproceso, binario AOT 
 
   <div class="docs-section">
     <h2 class="docs-h2">Instalación</h2>
-    <p class="docs-p">Todavía no hay ninguna gema publicada en RubyGems. Cárgala desde el código fuente usando <code>$LOAD_PATH</code> o <code>require_relative</code>:</p>
-    <pre><span class="tok-cm"># Añadir el directorio lib a la ruta de carga</span>
-$LOAD_PATH.unshift <span class="tok-str">'/path/to/reporting-ruby/lib'</span>
-
-<span class="tok-cm"># Cargar las tres clases a la vez</span>
-<span class="tok-kw">require</span> <span class="tok-str">'majorsilence_reporting'</span>
-
-<span class="tok-cm"># O cargar las clases individualmente</span>
-<span class="tok-kw">require</span> <span class="tok-str">'majorsilence_reporting/report'</span>
-<span class="tok-kw">require</span> <span class="tok-str">'majorsilence_reporting/report_aot'</span>
-<span class="tok-kw">require</span> <span class="tok-str">'majorsilence_reporting/report_native'</span></pre>
-    <p class="docs-p">Sin dependencias de gemas en tiempo de ejecución. El modo nativo FFI usa la biblioteca estándar integrada de Ruby <code>Fiddle</code>.</p>
-  </div>
-
-  <hr class="docs-rule" id="modes">
-
-  <div class="docs-section">
-    <h2 class="docs-h2">Modos de integración</h2>
-    <table class="api-table">
-      <thead><tr><th>Clase</th><th>Mecanismo</th><th>Requisito</th></tr></thead>
-      <tbody>
-        <tr><td>Report</td><td>Lanza <code>dotnet RdlCmd.dll</code> vía <code>system()</code>.</td><td>Runtime de .NET en el servidor.</td></tr>
-        <tr><td>ReportAot</td><td>Lanza un binario <code>RdlCmd</code> autocontenido compilado con AOT vía <code>system()</code>.</td><td>Binario AOT desplegado junto a la aplicación. No se necesita runtime de .NET.</td></tr>
-        <tr><td>ReportNative</td><td>Carga <code>librdlnative.so</code> en el proceso mediante <code>Fiddle</code>. Usa <code>RdlLibrary.load()</code> para obtener la tabla de funciones enlazada.</td><td>Biblioteca nativa + archivos <code>.so</code> asociados en <code>LD_LIBRARY_PATH</code> antes de que arranque Ruby.</td></tr>
-      </tbody>
-    </table>
-  </div>
-
-  <hr class="docs-rule" id="report">
-
-  <div class="docs-section">
-    <h2 class="docs-h2">Report — subproceso (dotnet)</h2>
-    <pre><span class="tok-kw">require</span> <span class="tok-str">'majorsilence_reporting/report'</span>
-
-rpt = Report.new(<span class="tok-str">'/path/to/report.rdl'</span>, <span class="tok-str">'/path/to/RdlCmd.dll'</span>)
-rpt.set_connection_string(<span class="tok-str">'Data Source=/path/to/data.db'</span>)
-rpt.set_parameter(<span class="tok-str">'StartDate'</span>, <span class="tok-str">'2026-01-01'</span>)
-
-<span class="tok-cm"># Guardar en disco</span>
-rpt.export(<span class="tok-str">'pdf'</span>, <span class="tok-str">'/tmp/output.pdf'</span>)
-
-<span class="tok-cm"># O bien obtener los bytes en memoria (por ejemplo para un controlador de Rails)</span>
-data = rpt.export_to_memory(<span class="tok-str">'pdf'</span>)
-send_data data, type: <span class="tok-str">'application/pdf'</span>, disposition: <span class="tok-str">'inline'</span></pre>
-  </div>
-
-  <hr class="docs-rule" id="aot">
-
-  <div class="docs-section">
-    <h2 class="docs-h2">ReportAot — binario AOT</h2>
-    <p class="docs-p">Misma API que <code>Report</code>, pero apunta a un binario autocontenido. No se necesita runtime de .NET. Habilita formatos de exportación adicionales (<code>xlsx_table</code>, <code>tifb</code>, <code>mht</code>).</p>
-    <pre><span class="tok-kw">require</span> <span class="tok-str">'majorsilence_reporting/report_aot'</span>
-
-rpt = ReportAot.new(<span class="tok-str">'/path/to/report.rdl'</span>, <span class="tok-str">'/path/to/RdlCmd'</span>)
-rpt.set_connection_string(<span class="tok-str">'Data Source=/path/to/data.db'</span>)
-
-data = rpt.export_to_memory(<span class="tok-str">'xlsx_table'</span>)
-
-<span class="tok-cm"># En una respuesta de Rack/Sinatra:</span>
-[<span class="tok-num">200</span>, { <span class="tok-str">'Content-Type'</span> => <span class="tok-str">'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'</span> }, [data]]</pre>
+    <p class="docs-p">Instale la gema que necesite. Sin versión ni <code>--pre</code>, RubyGems instala la última versión estable 26.x.</p>
+    <pre><span class="tok-cm"># Ambas gemas son preliminares: fije la versión (o use --pre)</span>
+gem install majorsilence_reporting -v 27.0.0.alpha.16
+gem install majorsilence_pdf -v 27.0.0.alpha.16</pre>
+    <p class="docs-p">O en un <code>Gemfile</code>:</p>
+    <pre>gem <span class="tok-str">'majorsilence_reporting'</span>, <span class="tok-str">'27.0.0.alpha.16'</span>
+gem <span class="tok-str">'majorsilence_pdf'</span>, <span class="tok-str">'27.0.0.alpha.16'</span></pre>
+    <p class="docs-p">Bundler puede elegir un <code>fiddle</code> más nuevo que el incluido con Ruby y compilarlo. En imágenes Linux mínimas instale antes las herramientas de compilación:</p>
+    <pre>sudo apt-get install -y build-essential libffi-dev</pre>
   </div>
 
   <hr class="docs-rule" id="native">
 
   <div class="docs-section">
-    <h2 class="docs-h2">ReportNative — Fiddle FFI</h2>
-    <p class="docs-p">Carga <code>librdlnative.so</code> directamente en el proceso de Ruby mediante la biblioteca integrada <code>Fiddle</code>. No se genera ningún proceso hijo.</p>
-    <pre><span class="tok-kw">require</span> <span class="tok-str">'majorsilence_reporting/report_native'</span>
+    <h2 class="docs-h2">Bibliotecas nativas</h2>
+    <p class="docs-p">Las gemas no contienen las bibliotecas nativas. Descárguelas de la <a href="https://github.com/majorsilence/Reporting/releases/tag/v27.0.0-alpha.16">versión v27.0.0-alpha.16</a>, la que corresponde a la gema. Los nombres completos son <code>27.0.0-alpha.16-majorsilence-reporting-rdlnative-&lt;plataforma&gt;.zip</code> y <code>27.0.0-alpha.16-majorsilence-pdfnative-&lt;plataforma&gt;.zip</code>.</p>
+    <table class="api-table">
+      <thead><tr><th>Plataforma</th><th>Zip</th><th>Carpeta</th><th>Biblioteca</th></tr></thead>
+      <tbody>
+        <tr><td>Linux x64</td><td><code>…rdlnative-linux-x64.zip</code><br><code>…pdfnative-linux-x64.zip</code></td><td><code>linux-x64/publish/</code></td><td><code>rdlnative.so</code><br><code>pdfnative.so</code></td></tr>
+        <tr><td>Linux arm64</td><td><code>…rdlnative-linux-arm64.zip</code><br><code>…pdfnative-linux-arm64.zip</code></td><td><code>linux-arm64/publish/</code></td><td><code>rdlnative.so</code><br><code>pdfnative.so</code></td></tr>
+        <tr><td>macOS</td><td><code>…rdlnative-osx.zip</code><br><code>…pdfnative-osx.zip</code></td><td><code>osx-arm64/publish/</code><br><code>osx-x64/publish/</code></td><td><code>rdlnative.dylib</code><br><code>pdfnative.dylib</code></td></tr>
+        <tr><td>Windows x64</td><td><code>…rdlnative-windows-x64.zip</code><br><code>…pdfnative-windows-x64.zip</code></td><td><code>win-x64/publish/</code></td><td><code>rdlnative.dll</code><br><code>pdfnative.dll</code></td></tr>
+        <tr><td>Windows arm64</td><td><code>…rdlnative-windows-arm64.zip</code><br><code>…pdfnative-windows-arm64.zip</code></td><td><code>win-arm64/publish/</code></td><td><code>rdlnative.dll</code><br><code>pdfnative.dll</code></td></tr>
+      </tbody>
+    </table>
+    <p class="docs-p">Dentro de cada zip, las carpetas están bajo <code>majorsilence-reporting-rdlnative/</code> o <code>majorsilence-pdfnative/</code>. Los nombres no llevan el prefijo <code>lib</code>. Mantenga juntos todos los archivos de la carpeta <code>publish</code>. En Linux x64:</p>
+    <pre>B=https://github.com/majorsilence/Reporting/releases/download/v27.0.0-alpha.16
 
-<span class="tok-cm"># Cargar una sola vez al iniciar. Precarga los archivos .so/.dylib asociados y define RDLNATIVE_LIB_DIR.</span>
-lib = RdlLibrary.load(<span class="tok-str">'/path/to/librdlnative.so'</span>)
+<span class="tok-cm"># Generación de informes</span>
+curl -LO $B/27.0.0-alpha.16-majorsilence-reporting-rdlnative-linux-x64.zip
+unzip 27.0.0-alpha.16-majorsilence-reporting-rdlnative-linux-x64.zip -d native
+export RDLNATIVE_LIB=$PWD/native/majorsilence-reporting-rdlnative/linux-x64/publish/rdlnative.so
 
-rpt = ReportNative.new(lib, <span class="tok-str">'/path/to/report.rdl'</span>)
-rpt.set_connection_string(<span class="tok-str">'Data Source=/path/to/data.db'</span>)
-
-data = rpt.export_to_memory(<span class="tok-str">'pdf'</span>)   <span class="tok-cm"># devuelve una String binaria</span></pre>
-
-    <div class="docs-note">
-      <code>LD_LIBRARY_PATH</code> debe incluir el directorio de la biblioteca nativa antes de que arranque Ruby. <code>RdlLibrary.load()</code> define <code>ENV['RDLNATIVE_LIB_DIR']</code> y precarga bibliotecas asociadas con <code>Fiddle.dlopen</code>, pero no puede actualizar retroactivamente <code>LD_LIBRARY_PATH</code> para el proceso en ejecución.
-    </div>
+<span class="tok-cm"># Creación de PDF</span>
+curl -LO $B/27.0.0-alpha.16-majorsilence-pdfnative-linux-x64.zip
+unzip 27.0.0-alpha.16-majorsilence-pdfnative-linux-x64.zip -d native
+export PDFNATIVE_LIB=$PWD/native/majorsilence-pdfnative/linux-x64/publish/pdfnative.so</pre>
+    <p class="docs-p">Pase la ruta completa de la biblioteca a <code>RdlLibrary.load</code> o <code>PdfLibrary.load</code>. No se necesita <code>LD_LIBRARY_PATH</code>. Las variables anteriores son solo una convención de los ejemplos.</p>
   </div>
 
-  <hr class="docs-rule" id="api">
+  <hr class="docs-rule" id="requirements">
 
   <div class="docs-section">
-    <h2 class="docs-h2">API principal</h2>
-    <p class="docs-p">Las tres clases comparten la misma interfaz:</p>
+    <h2 class="docs-h2">Requisitos</h2>
+    <p class="docs-p">Ruby 3.0 o posterior. Las bibliotecas de Linux usan glibc (no hay compilación musl, así que no Alpine) y requieren como mínimo:</p>
+    <table class="api-table">
+      <thead><tr><th>Biblioteca</th><th>x64</th><th>arm64</th></tr></thead>
+      <tbody>
+        <tr><td>rdlnative</td><td>glibc 2.43 (Ubuntu 26.04)</td><td>glibc 2.38 (Ubuntu 24.04, Debian 13)</td></tr>
+        <tr><td>pdfnative</td><td>glibc 2.34 (Ubuntu 22.04, Debian 12)</td><td>glibc 2.34</td></tr>
+      </tbody>
+    </table>
+    <div class="docs-note">
+      En esta versión preliminar la biblioteca de informes x64 no se carga en Ubuntu 24.04, Debian 13 ni en las imágenes Docker oficiales <code>ruby</code> basadas en este. Use una distribución más reciente, como Ubuntu 26.04.
+    </div>
+    <p class="docs-p">Paquetes de Linux: ambas bibliotecas requieren ICU y la de informes requiere fontconfig. En Debian 13 el paquete ICU es <code>libicu76</code>.</p>
+    <pre><span class="tok-cm"># Ubuntu 26.04</span>
+sudo apt-get install -y libicu78 libfontconfig1</pre>
+    <p class="docs-p">Fuentes: los informes con texto latino se generan en un servidor sin fuentes, con Liberation Sans integrada como respaldo. Instale las fuentes que nombren sus informes y las de otros alfabetos. Las fuentes integradas de la biblioteca PDF (Helvetica, Times-Roman, Courier) solo cubren Windows-1252; el resto requiere un archivo TrueType.</p>
+    <p class="docs-p">Los ejemplos de esta página se ejecutaron en Linux x64. Las bibliotecas de macOS y Windows se publican, pero no se probaron para esta página.</p>
+  </div>
+
+  <hr class="docs-rule" id="reports">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">Generar informes</h2>
+    <p class="docs-p">Los ejemplos usan los informes de muestra del repositorio principal. Ejecútelos desde su carpeta <code>Examples</code>.</p>
+    <pre><span class="tok-cm"># Informes y base de datos de ejemplo</span>
+git clone --depth 1 --branch v27.0.0-alpha.16 https://github.com/majorsilence/Reporting.git
+cd Reporting/Examples</pre>
+    <h3 class="docs-h3">Primer informe</h3>
+    <pre><span class="tok-kw">require</span> <span class="tok-str">'majorsilence_reporting'</span>
+
+<span class="tok-cm"># Cargar una vez por proceso y reutilizar el resultado.</span>
+RDL = RdlLibrary.load(ENV.fetch(<span class="tok-str">'RDLNATIVE_LIB'</span>))
+
+report = ReportNative.new(RDL, <span class="tok-str">'SqliteExamples/SimpleTest1.rdl'</span>)
+report.set_connection_string(<span class="tok-str">"Data Source=#{File.expand_path('northwindEF.db')}"</span>)
+
+<span class="tok-cm"># Escribir un archivo</span>
+report.export(<span class="tok-str">'pdf'</span>, <span class="tok-str">'employees.pdf'</span>)
+
+<span class="tok-cm"># O obtener los bytes (un String binario), p. ej. para una respuesta HTTP</span>
+pdf = report.export_to_memory(<span class="tok-str">'pdf'</span>)
+puts <span class="tok-str">"#{pdf.bytesize} bytes"</span></pre>
+    <h3 class="docs-h3">Formatos de exportación</h3>
+    <pre><span class="tok-kw">require</span> <span class="tok-str">'majorsilence_reporting'</span>
+
+RDL = RdlLibrary.load(ENV.fetch(<span class="tok-str">'RDLNATIVE_LIB'</span>))
+
+report = ReportNative.new(RDL, <span class="tok-str">'SqliteExamples/SimpleTest1.rdl'</span>)
+report.set_connection_string(<span class="tok-str">"Data Source=#{File.expand_path('northwindEF.db')}"</span>)
+
+%w[pdf xlsx csv html xml rtf].each <span class="tok-kw">do</span> |format|
+  report.export(format, <span class="tok-str">"employees.#{format}"</span>)
+<span class="tok-kw">end</span>
+
+<span class="tok-cm"># export_to_memory siempre es binario; marque el texto como UTF-8 usted mismo</span>
+csv = report.export_to_memory(<span class="tok-str">'csv'</span>).force_encoding(<span class="tok-str">'UTF-8'</span>)
+puts csv.lines.first(3)</pre>
+    <table class="api-table">
+      <thead><tr><th>Formato</th><th>Salida</th></tr></thead>
+      <tbody>
+        <tr><td><code>pdf</code></td><td>PDF</td></tr>
+        <tr><td><code>csv</code></td><td>CSV</td></tr>
+        <tr><td><code>xlsx</code></td><td>Libro de Excel</td></tr>
+        <tr><td><code>xlsx_table</code></td><td>Excel, solo datos tabulares</td></tr>
+        <tr><td><code>xml</code></td><td>XML</td></tr>
+        <tr><td><code>html</code></td><td>HTML</td></tr>
+        <tr><td><code>mht</code></td><td>MHTML</td></tr>
+        <tr><td><code>rtf</code></td><td>RTF</td></tr>
+        <tr><td><code>tif</code></td><td>TIFF en color (archivos muy grandes)</td></tr>
+        <tr><td><code>tifb</code></td><td>TIFF en blanco y negro</td></tr>
+      </tbody>
+    </table>
+    <p class="docs-p">Cualquier otra cadena, incluidas <code>docx</code>, <code>pptx</code> y <code>svg</code>, produce un PDF sin avisar.</p>
+    <h3 class="docs-h3">Parámetros</h3>
+    <pre><span class="tok-kw">require</span> <span class="tok-str">'majorsilence_reporting'</span>
+
+RDL = RdlLibrary.load(ENV.fetch(<span class="tok-str">'RDLNATIVE_LIB'</span>))
+
+report = ReportNative.new(RDL, <span class="tok-str">'SqliteExamples/SimpleTest3WithParameters.rdl'</span>)
+report.set_connection_string(<span class="tok-str">"Data Source=#{File.expand_path('northwindEF.db')}"</span>)
+
+<span class="tok-cm"># Los nombres coinciden con &lt;ReportParameter Name="..."&gt; del RDL; los valores deben ser String</span>
+report.set_parameter(<span class="tok-str">'TestParam1'</span>, <span class="tok-str">'I am a parameter value.'</span>)
+report.set_parameter(<span class="tok-str">'TestParam2'</span>, 42.to_s)
+
+report.export(<span class="tok-str">'pdf'</span>, <span class="tok-str">'parameters.pdf'</span>)</pre>
+    <p class="docs-p">Los nombres de parámetro desconocidos se ignoran y la falta de un valor no siempre produce un error; valide la entrada en su aplicación.</p>
+    <h3 class="docs-h3">Datos desde el código</h3>
+    <pre><span class="tok-kw">require</span> <span class="tok-str">'majorsilence_reporting'</span>
+
+RDL = RdlLibrary.load(ENV.fetch(<span class="tok-str">'RDLNATIVE_LIB'</span>))
+
+<span class="tok-cm"># Las filas pueden venir de cualquier sitio: ActiveRecord, una API, un CSV</span>
+rows = [
+  { <span class="tok-str">'Product'</span> =&gt; <span class="tok-str">'Chai'</span>,  <span class="tok-str">'Region'</span> =&gt; <span class="tok-str">'North America'</span>, <span class="tok-str">'Amount'</span> =&gt; 1250.00, <span class="tok-str">'Quantity'</span> =&gt; 50 },
+  { <span class="tok-str">'Product'</span> =&gt; <span class="tok-str">'Chang'</span>, <span class="tok-str">'Region'</span> =&gt; <span class="tok-str">'Europe'</span>,        <span class="tok-str">'Amount'</span> =&gt; 980.50,  <span class="tok-str">'Quantity'</span> =&gt; 42 },
+  { <span class="tok-str">'Product'</span> =&gt; <span class="tok-str">'Tofu'</span>,  <span class="tok-str">'Region'</span> =&gt; <span class="tok-str">'Asia Pacific'</span>,  <span class="tok-str">'Amount'</span> =&gt; 560.00,  <span class="tok-str">'Quantity'</span> =&gt; 40 }
+]
+
+report = ReportNative.new(RDL, <span class="tok-str">'SetDataFromCode/SalesReport.rdl'</span>)
+report.add_data(<span class="tok-str">'Data'</span>, rows) <span class="tok-cm"># 'Data' es el &lt;DataSet Name="..."&gt; del RDL</span>
+
+report.export(<span class="tok-str">'pdf'</span>, <span class="tok-str">'sales.pdf'</span>)
+puts report.export_to_memory(<span class="tok-str">'csv'</span>).force_encoding(<span class="tok-str">'UTF-8'</span>)</pre>
+    <p class="docs-p">No hace falta base de datos ni cadena de conexión. Las claves de la primera fila definen las columnas y coinciden con los campos sin distinguir mayúsculas; los valores se convierten con <code>to_s</code>. Un campo omitido queda en blanco y un nombre de conjunto de datos desconocido se ignora. Con un arreglo vacío no se inyecta nada y el informe ejecuta su propia consulta.</p>
+    <h3 class="docs-h3">Cadena de conexión</h3>
+    <p class="docs-p"><code>set_connection_string</code> sustituye la cadena guardada en el informe; sin ella se usa la guardada. El tipo de base de datos lo indica <code>&lt;DataProvider&gt;</code>. La biblioteca incluye <code>Microsoft.Data.Sqlite</code>, <code>Microsoft.Data.SqlClient</code> (SQL Server), <code>PostgreSQL</code>, <code>MySqlConnector</code> y <code>MySQL.NET</code>; para esta página solo se probó SQLite. Una ruta SQLite relativa se resuelve desde el directorio de trabajo del proceso Ruby.</p>
+    <div class="docs-note">
+      Una base de datos que no se puede abrir no siempre produce un error: una ruta SQLite en un directorio inexistente generó un informe con encabezados y sin filas. Compruebe la ruta antes de generar.
+    </div>
+    <h3 class="docs-h3">Servidores web, hilos y forks</h3>
+    <p class="docs-p">Cargue la biblioteca una vez por proceso y cree un <code>ReportNative</code> nuevo por petición. La generación concurrente desde varios hilos funcionó en las pruebas; el mensaje de último error es compartido, así que con concurrencia el texto de una excepción puede proceder de otro hilo. No cargue la biblioteca de informes antes de un fork: el proceso hijo se bloqueó al generar. Con Puma en modo clúster, Unicorn o similares, llame a <code>RdlLibrary.load</code> dentro de cada worker.</p>
+  </div>
+
+  <hr class="docs-rule" id="report-api">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">API de informes</h2>
     <table class="api-table">
       <thead><tr><th>Método</th><th>Descripción</th></tr></thead>
       <tbody>
-        <tr><td>set_connection_string(cs)</td><td>Establece la cadena de conexión a la base de datos. Llamar antes de <code>export</code>.</td></tr>
-        <tr><td>set_parameter(name, value)</td><td>Define un parámetro de informe con nombre. Ambos argumentos son cadenas. Se puede llamar tantas veces como sea necesario.</td></tr>
-        <tr><td>export(type, path)</td><td>Renderiza el informe y escribe la salida en <code>path</code> en disco.</td></tr>
-        <tr><td>export_to_memory(type)</td><td>Renderiza y devuelve la salida como una <code>String</code> binaria (formatos binarios) o una <code>String</code> UTF-8 (formatos de texto como CSV, XML, HTML).</td></tr>
+        <tr><td>RdlLibrary.load(path)</td><td>Carga la biblioteca; devuelve el objeto que se pasa a <code>ReportNative.new</code>.</td></tr>
+        <tr><td>ReportNative.new(lib, rdl_path)</td><td>Una definición de informe.</td></tr>
+        <tr><td>set_connection_string(cs)</td><td>Sustituye la cadena de conexión.</td></tr>
+        <tr><td>set_parameter(name, value)</td><td>Define un parámetro (String).</td></tr>
+        <tr><td>add_data(dataset, rows)</td><td>Proporciona filas como arreglo de hashes.</td></tr>
+        <tr><td>export(format, path)</td><td>Genera un archivo.</td></tr>
+        <tr><td>export_to_memory(format)</td><td>Genera y devuelve un <code>String</code> binario.</td></tr>
       </tbody>
     </table>
   </div>
 
-  <hr class="docs-rule" id="add-data">
+  <hr class="docs-rule" id="pdf">
 
   <div class="docs-section">
-    <h2 class="docs-h2">Conjuntos de datos en memoria</h2>
-    <p class="docs-p"><code>ReportNative</code> permite suministrar datos completamente en memoria mediante <code>add_data()</code> — sin necesidad de conexión a una base de datos. Pasa un nombre de conjunto de datos y un array de hashes donde cada valor es una cadena.</p>
-    <pre>rpt.add_data(<span class="tok-str">'SalesData'</span>, [
-  { <span class="tok-str">'Product'</span> => <span class="tok-str">'PDF Library Pro'</span>,  <span class="tok-str">'Revenue'</span> => <span class="tok-str">'1200.00'</span>, <span class="tok-str">'Units'</span> => <span class="tok-str">'3'</span> },
-  { <span class="tok-str">'Product'</span> => <span class="tok-str">'Report Designer'</span>,   <span class="tok-str">'Revenue'</span> => <span class="tok-str">'250.00'</span>,  <span class="tok-str">'Units'</span> => <span class="tok-str">'1'</span> },
-  { <span class="tok-str">'Product'</span> => <span class="tok-str">'Support (12 mo.)'</span>,  <span class="tok-str">'Revenue'</span> => <span class="tok-str">'500.00'</span>,  <span class="tok-str">'Units'</span> => <span class="tok-str">'1'</span> },
-])
+    <h2 class="docs-h2">Crear PDF</h2>
+    <p class="docs-p"><code>majorsilence_pdf</code> dibuja las páginas directamente, sin archivo de informe. Las coordenadas están en puntos desde la esquina superior izquierda. En <code>draw_text</code>, y es la línea base del texto.</p>
+    <h3 class="docs-h3">Texto y tablas</h3>
+    <pre><span class="tok-kw">require</span> <span class="tok-str">'majorsilence_pdf'</span>
 
-data = rpt.export_to_memory(<span class="tok-str">'pdf'</span>)</pre>
-    <div class="docs-note">
-      <code>add_data()</code> solo está disponible en <code>ReportNative</code>, no en <code>Report</code> ni <code>ReportAot</code>. Todos los valores de campo deben ser cadenas. El nombre del conjunto de datos debe coincidir con un conjunto de datos definido en el archivo <code>.rdl</code>.
-    </div>
+<span class="tok-cm"># Cargar una vez por proceso y reutilizar el resultado.</span>
+PDF = PdfLibrary.load(ENV.fetch(<span class="tok-str">'PDFNATIVE_LIB'</span>))
+
+doc = PdfDocument.new(PDF)
+doc.set_title(<span class="tok-str">'Hello'</span>).set_author(<span class="tok-str">'My App'</span>)
+
+page = doc.add_page(*PAGE_A4) <span class="tok-cm"># puntos, origen arriba a la izquierda</span>
+
+heading = PdfStyle.new(PDF).set_size(24).set_bold.set_color(26, 86, 160)
+page.draw_text(<span class="tok-str">'Hello, PDF!'</span>, 72, 80, heading.handle)
+heading.close
+
+body = PdfStyle.new(PDF).set_size(12)
+text = <span class="tok-str">'Text in a box wraps at word boundaries. '</span> * 6
+used = page.draw_textbox(text, 72, 100, 450, 80, body.handle)
+warn <span class="tok-str">'text did not fit in the box'</span> <span class="tok-kw">if</span> used &lt; text.length
+body.close
+
+table = PdfTable.new(PDF, [180, 80, 100])
+table.set_header_bg(26, 86, 160)
+     .set_alternate_bg(240, 245, 252)
+     .set_border(200, 200, 200, 0.5)
+     .set_cell_padding(5)
+     .add_row(<span class="tok-str">'Product'</span>, <span class="tok-str">'Qty'</span>, <span class="tok-str">'Total'</span>)
+     .add_row(<span class="tok-str">'Chai'</span>, 3, <span class="tok-str">'$54.00'</span>)
+     .add_row(<span class="tok-str">'Chang'</span>, 1, <span class="tok-str">'$19.00'</span>)
+page.draw_table(table.handle, 72, 200)
+table.close
+
+page.close
+doc.save(<span class="tok-str">'hello.pdf'</span>)
+bytes = doc.save_to_memory <span class="tok-cm"># o conservarlo en memoria</span>
+doc.close
+puts <span class="tok-str">"#{bytes.bytesize} bytes"</span></pre>
+    <p class="docs-p"><code>draw_textbox</code> devuelve cuántos caracteres cupieron. Las tablas no continúan en otra página: divida los datos largos y llame a <code>add_page</code> para cada parte.</p>
+    <h3 class="docs-h3">Fuentes, formas, imágenes y enlaces</h3>
+    <pre><span class="tok-kw">require</span> <span class="tok-str">'majorsilence_pdf'</span>
+
+PDF = PdfLibrary.load(ENV.fetch(<span class="tok-str">'PDFNATIVE_LIB'</span>))
+
+doc = PdfDocument.new(PDF)
+page = doc.add_page(*PAGE_LETTER)
+
+<span class="tok-cm"># Se necesita una fuente TrueType para caracteres fuera de Windows-1252</span>
+font = ENV.fetch(<span class="tok-str">'FONT_FILE'</span>, <span class="tok-str">'/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'</span>)
+unicode = PdfStyle.new(PDF).set_font_file(font).set_size(14)
+page.draw_text(<span class="tok-str">'Ελληνικά, Русский'</span>, 72, 80, unicode.handle)
+unicode.close
+
+page.draw_rect(72, 100, 200, 60, fill_rgb: [240, 245, 252], stroke_rgb: [26, 86, 160])
+page.draw_ellipse(300, 100, 60, 60, fill_rgb: [255, 200, 0])
+page.draw_line(72, 180, 540, 180, r: 128, g: 128, b: 128, width: 0.5)
+
+<span class="tok-cm"># JPEG en color: pase 0, 0 para leer el tamaño del archivo</span>
+jpeg = File.binread(ENV.fetch(<span class="tok-str">'JPEG_FILE'</span>, <span class="tok-str">'photo.jpg'</span>))
+page.draw_image(jpeg, 0, 0, 72, 200, 150, 100, is_jpeg: true)
+
+page.draw_text(<span class="tok-str">'majorsilence.com'</span>, 72, 330)
+page.add_link(72, 318, 100, 16, <span class="tok-str">'https://majorsilence.com'</span>)
+page.close
+
+doc.save(<span class="tok-str">'graphics.pdf'</span>)
+doc.close</pre>
+    <p class="docs-p">Este ejemplo necesita un JPEG en color llamado <code>photo.jpg</code> y, para la ruta de fuente predeterminada, el paquete <code>fonts-dejavu-core</code>. <code>draw_image</code> admite JPEG de 3 componentes o bytes RGB24 sin formato, no PNG.</p>
+    <h3 class="docs-h3">Unión y protección con contraseña</h3>
+    <pre><span class="tok-kw">require</span> <span class="tok-str">'majorsilence_pdf'</span>
+
+PDF = PdfLibrary.load(ENV.fetch(<span class="tok-str">'PDFNATIVE_LIB'</span>))
+
+<span class="tok-kw">def</span> one_page(title)
+  doc = PdfDocument.new(PDF)
+  page = doc.add_page(*PAGE_A4)
+  page.draw_text(title, 72, 80)
+  page.close
+  doc.save_to_memory
+<span class="tok-kw">ensure</span>
+  doc&amp;.close
+<span class="tok-kw">end</span>
+
+merger = PdfMerger.new(PDF)
+merger.add_bytes(one_page(<span class="tok-str">'Cover'</span>)).add_bytes(one_page(<span class="tok-str">'Appendix'</span>))
+merger.save(<span class="tok-str">'merged.pdf'</span>)
+merger.close
+
+<span class="tok-cm"># Protección con contraseña (AES-256 por defecto)</span>
+doc = PdfDocument.new(PDF)
+doc.set_security(user_password: <span class="tok-str">'open-me'</span>, owner_password: <span class="tok-str">'change-me'</span>,
+                 permissions: PERM_PRINT | PERM_COPY_TEXT)
+page = doc.add_page
+page.draw_text(<span class="tok-str">'Confidential'</span>, 72, 80)
+page.close
+doc.save(<span class="tok-str">'protected.pdf'</span>)
+doc.close</pre>
   </div>
 
-  <hr class="docs-rule" id="formats">
+  <hr class="docs-rule" id="pdf-api">
 
   <div class="docs-section">
-    <h2 class="docs-h2">Formatos de exportación</h2>
+    <h2 class="docs-h2">API de PDF</h2>
     <table class="api-table">
-      <thead><tr><th>Cadena de formato</th><th>Salida</th><th>Disponible en</th></tr></thead>
+      <thead><tr><th>Clase</th><th>Métodos</th></tr></thead>
       <tbody>
-        <tr><td><code>pdf</code></td><td>PDF</td><td>Todos los modos</td></tr>
-        <tr><td><code>csv</code></td><td>Texto CSV</td><td>Todos los modos</td></tr>
-        <tr><td><code>xlsx</code></td><td>Libro de Excel</td><td>Todos los modos</td></tr>
-        <tr><td><code>xml</code></td><td>Datos XML</td><td>Todos los modos</td></tr>
-        <tr><td><code>rtf</code></td><td>Rich Text Format</td><td>Todos los modos</td></tr>
-        <tr><td><code>tif</code></td><td>Imagen TIFF (color)</td><td>Todos los modos</td></tr>
-        <tr><td><code>html</code></td><td>HTML</td><td>Todos los modos</td></tr>
-        <tr><td><code>xlsx_table</code></td><td>Excel (estilo tabla)</td><td>Solo ReportAot + ReportNative</td></tr>
-        <tr><td><code>tifb</code></td><td>Imagen TIFF (blanco y negro)</td><td>Solo ReportAot + ReportNative</td></tr>
-        <tr><td><code>mht</code></td><td>Archivo web MHTML</td><td>Solo ReportAot + ReportNative</td></tr>
+        <tr><td>PdfDocument</td><td><code>set_title</code>, <code>set_author</code>, <code>set_subject</code>, <code>set_creator</code>, <code>set_security</code>, <code>add_page</code>, <code>save</code>, <code>save_to_memory</code>, <code>close</code></td></tr>
+        <tr><td>PdfCanvas</td><td><code>draw_text</code>, <code>draw_textbox</code>, <code>draw_line</code>, <code>draw_rect</code>, <code>draw_ellipse</code>, <code>draw_image</code>, <code>draw_table</code>, <code>add_link</code>, <code>close</code></td></tr>
+        <tr><td>PdfStyle</td><td><code>set_font_family</code>, <code>set_font_file</code>, <code>set_size</code>, <code>set_color</code>, <code>set_bold</code>, <code>set_italic</code>, <code>set_alignment</code>, <code>set_decoration</code>, <code>close</code></td></tr>
+        <tr><td>PdfTable</td><td><code>set_header_bg</code>, <code>set_alternate_bg</code>, <code>set_border</code>, <code>set_cell_padding</code>, <code>add_row</code>, <code>close</code></td></tr>
+        <tr><td>PdfMerger</td><td><code>add_bytes</code>, <code>save</code>, <code>save_to_memory</code>, <code>close</code></td></tr>
       </tbody>
     </table>
+    <p class="docs-p">Tamaños de página: <code>PAGE_A3</code>, <code>PAGE_A4</code>, <code>PAGE_A5</code>, <code>PAGE_LETTER</code>, <code>PAGE_LEGAL</code>, <code>PAGE_TABLOID</code>. Alineación: <code>ALIGN_LEFT</code>, <code>ALIGN_CENTER</code>, <code>ALIGN_RIGHT</code>.</p>
   </div>
+
+  <hr class="docs-rule" id="errors">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">Errores comunes</h2>
+    <p class="docs-p">Los fallos del motor lanzan <code>RuntimeError</code> con el motivo en el mensaje.</p>
+    <h3 class="docs-h3"><code>version `GLIBC_2.43' not found</code></h3>
+    <p class="docs-p">La distribución es demasiado antigua para la biblioteca; vea <a href="#requirements">Requisitos</a>.</p>
+    <h3 class="docs-h3"><code>Couldn't find a valid ICU package installed on the system</code></h3>
+    <p class="docs-p">Instale ICU. El proceso Ruby termina, por lo que <code>rescue</code> no puede capturarlo. Si no necesita formatos según la configuración regional, puede definir esta variable antes de iniciar Ruby:</p>
+    <pre>export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1</pre>
+    <h3 class="docs-h3"><code>Unable to load shared library 'libSkiaSharp' or one of its dependencies</code></h3>
+    <p class="docs-p">Instale <code>libfontconfig1</code> y mantenga junto a la biblioteca todos los archivos de la carpeta <code>publish</code>.</p>
+    <h3 class="docs-h3"><code>Fiddle::DLError: … cannot open shared object file</code></h3>
+    <p class="docs-p">La ruta pasada a <code>load</code> es incorrecta. El archivo es <code>rdlnative.so</code> o <code>pdfnative.so</code>, sin el prefijo <code>lib</code>.</p>
+    <h3 class="docs-h3"><code>FileNotFoundException: Could not find file</code></h3>
+    <p class="docs-p">La ruta del informe es incorrecta. El error aparece al exportar, no en <code>ReportNative.new</code>.</p>
+    <h3 class="docs-h3"><code>SqliteException: SQLite Error 1: 'no such table: …'</code></h3>
+    <p class="docs-p">La cadena de conexión apunta a otro archivo (SQLite crea uno vacío) o <code>add_data</code> recibió un arreglo vacío.</p>
+    <h3 class="docs-h3"><code>undefined method `encode' for an instance of Integer</code></h3>
+    <p class="docs-p">Pase un String a <code>set_parameter</code>, por ejemplo <code>value.to_s</code>.</p>
+    <h3 class="docs-h3"><code>cannot be rendered with the standard font 'Helvetica'</code></h3>
+    <p class="docs-p">El texto tiene caracteres fuera de Windows-1252. Use <code>set_font_file</code> con una fuente TrueType que los incluya.</p>
+    <h3 class="docs-h3"><code>unsupported JPEG: 1 colour components (need 3)</code></h3>
+    <p class="docs-p">Convierta las imágenes en escala de grises o CMYK a un JPEG en color (RGB).</p>
+  </div>
+
+  <hr class="docs-rule" id="links">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">Enlaces</h2>
+    <ul class="docs-p">
+      <li><a href="https://rubygems.org/gems/majorsilence_reporting">majorsilence_reporting (RubyGems)</a></li>
+      <li><a href="https://rubygems.org/gems/majorsilence_pdf">majorsilence_pdf (RubyGems)</a></li>
+      <li><a href="https://github.com/majorsilence/reporting-ruby">majorsilence/reporting-ruby</a></li>
+      <li><a href="https://github.com/majorsilence/pdf-ruby">majorsilence/pdf-ruby</a></li>
+      <li><a href="https://github.com/majorsilence/Reporting/releases/tag/v27.0.0-alpha.16">Bibliotecas nativas (versión v27.0.0-alpha.16)</a></li>
+      <li><a href="https://github.com/majorsilence/Reporting/tree/v27.0.0-alpha.16/Examples">Informes de ejemplo</a></li>
+      <li><a href="https://github.com/majorsilence/Reporting">majorsilence/Reporting</a></li>
+    </ul>
+  </div>
+
 </div>

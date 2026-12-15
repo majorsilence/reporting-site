@@ -17,7 +17,7 @@ Majorsilence Reporting parses standard RDL XML report definitions and renders th
 - [Adding Charts to Your Reports](https://reporting.majorsilence.com/posts/2026/06/13/charts.html)
 - [Reporting Examples Cookbook](https://reporting.majorsilence.com/posts/2026/06/20/example-cookbook.html): eight real-world report patterns
 - [Native AOT and Trimming Support](https://reporting.majorsilence.com/posts/2026/06/21/aot-compatibility.html)
-- [SDKs](https://reporting.majorsilence.com/sdks/): Python, PHP, Ruby, and Rust clients
+- [SDKs](https://reporting.majorsilence.com/sdks/): Python, PHP, Ruby, and Rust libraries for reports and PDFs (27.x, pre-release)
 - [GitHub Wiki](https://github.com/majorsilence/Reporting/wiki): full documentation, migration guides, data provider configuration
 
 ## Source

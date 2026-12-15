@@ -167,7 +167,7 @@ description: "Majorsilence Reporting 客户端 SDK —— 从 Python、PHP、Rub
 <div class="sdks-wrap">
   <div class="sdks-eyebrow">客户端 SDK</div>
   <h1 class="sdks-title">在任意语言中使用 Majorsilence Reporting</h1>
-  <p class="sdks-lead">每个 SDK 都封装了同一个 RDL 引擎——通过子进程、AOT 二进制文件或原生 FFI——让你无需在调用处依赖 .NET,即可用现有技术栈生成报表。</p>
+  <p class="sdks-lead">面向 Python、PHP、Ruby 和 Rust 的库,可在你自己的进程内渲染 RDL 报表并创建 PDF。以下页面介绍 27.x 版本线,目前为预发布版本。</p>
 
   <div class="sdks-grid">
 
@@ -177,12 +177,7 @@ description: "Majorsilence Reporting 客户端 SDK —— 从 Python、PHP、Rub
         <span class="sdk-card-name">majorsilence-reporting</span>
       </div>
       <div class="sdk-card-title">Python SDK</div>
-      <p class="sdk-card-desc">Python 3.10+。除标准库外无其他运行时依赖。支持子进程、AOT 二进制文件,或进程内 <code style="font-family:'IBM Plex Mono',monospace;font-size:12.5px;color:var(--accent);background:var(--accent-soft);padding:1px 5px;border-radius:4px">ctypes</code> FFI。</p>
-      <div class="sdk-card-modes">
-        <span class="sdk-mode-tag">子进程</span>
-        <span class="sdk-mode-tag">AOT 二进制</span>
-        <span class="sdk-mode-tag">ctypes FFI</span>
-      </div>
+      <p class="sdk-card-desc">Python 3.10+。在 Python 代码中渲染报表、创建 PDF,数据可来自数据库或你的程序。</p>
       <div class="sdk-card-arrow">文档 →</div>
     </a>
 
@@ -192,12 +187,7 @@ description: "Majorsilence Reporting 客户端 SDK —— 从 Python、PHP、Rub
         <span class="sdk-card-name">majorsilence/reporting</span>
       </div>
       <div class="sdk-card-title">PHP SDK</div>
-      <p class="sdk-card-desc">PHP 8.1+。无 Composer 运行时依赖。支持子进程、AOT 二进制文件,或进程内 PHP FFI。可直接将报表流式输出到浏览器。</p>
-      <div class="sdk-card-modes">
-        <span class="sdk-mode-tag">proc_open</span>
-        <span class="sdk-mode-tag">AOT 二进制</span>
-        <span class="sdk-mode-tag">PHP FFI</span>
-      </div>
+      <p class="sdk-card-desc">PHP 8.1+,需启用 FFI 扩展。在 PHP 中渲染报表、创建 PDF,并直接输出到浏览器。</p>
       <div class="sdk-card-arrow">文档 →</div>
     </a>
 
@@ -207,12 +197,7 @@ description: "Majorsilence Reporting 客户端 SDK —— 从 Python、PHP、Rub
         <span class="sdk-card-name">majorsilence_reporting</span>
       </div>
       <div class="sdk-card-title">Ruby SDK</div>
-      <p class="sdk-card-desc">Ruby 3.0+。无 gem 运行时依赖。支持子进程、AOT 二进制文件,或进程内 Fiddle FFI。可与 Rails、Sinatra 和 Rack 配合使用。</p>
-      <div class="sdk-card-modes">
-        <span class="sdk-mode-tag">子进程</span>
-        <span class="sdk-mode-tag">AOT 二进制</span>
-        <span class="sdk-mode-tag">Fiddle FFI</span>
-      </div>
+      <p class="sdk-card-desc">Ruby 3.0+。在脚本或 Web 应用中用 Ruby 渲染报表、创建 PDF。</p>
       <div class="sdk-card-arrow">文档 →</div>
     </a>
 
@@ -222,18 +207,14 @@ description: "Majorsilence Reporting 客户端 SDK —— 从 Python、PHP、Rub
         <span class="sdk-card-name">majorsilence-reporting</span>
       </div>
       <div class="sdk-card-title">Rust SDK</div>
-      <p class="sdk-card-desc">Rust 2021 版。仅有一个依赖项(<code style="font-family:'IBM Plex Mono',monospace;font-size:12.5px;color:var(--accent);background:var(--accent-soft);padding:1px 5px;border-radius:4px">libloading</code>)。仅使用原生 FFI——无需子进程,无需 .NET 运行时。线程安全、基于 <code style="font-family:'IBM Plex Mono',monospace;font-size:12.5px;color:var(--accent);background:var(--accent-soft);padding:1px 5px;border-radius:4px">Arc</code> 的库句柄。</p>
-      <div class="sdk-card-modes">
-        <span class="sdk-mode-tag">libloading FFI</span>
-        <span class="sdk-mode-tag">Arc + Send + Sync</span>
-      </div>
+      <p class="sdk-card-desc">Rust 2021 版。通过安全的封装接口渲染报表、创建 PDF。</p>
       <div class="sdk-card-arrow">文档 →</div>
     </a>
 
   </div>
 
   <div class="sdks-note">
-    <div class="sdks-note-title">全部格式,全部模式</div>
-    <p class="sdks-note-body">每个 SDK 在所有集成模式下都支持 <code>pdf</code>、<code>xlsx</code>、<code>csv</code>、<code>xml</code>、<code>rtf</code>、<code>tif</code> 和 <code>html</code>。AOT 二进制模式和原生 FFI 模式还可解锁 <code>xlsx_table</code>、<code>tifb</code> 和 <code>mht</code>。所有原生 FFI 模式都可以通过 <code>add_data()</code> 使用内存数据集(无需数据库)。</p>
+    <div class="sdks-note-title">输出格式</div>
+    <p class="sdks-note-body">报表可渲染为 <code>pdf</code>、<code>xlsx</code>、<code>xlsx_table</code>、<code>csv</code>、<code>xml</code>、<code>rtf</code>、<code>tif</code>、<code>tifb</code>、<code>html</code> 和 <code>mht</code>。报表数据可来自数据库,也可由代码传入。</p>
   </div>
 </div>

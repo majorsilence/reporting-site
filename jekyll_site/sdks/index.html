@@ -166,7 +166,7 @@ description: "Client SDKs for Majorsilence Reporting — render RDL reports from
 <div class="sdks-wrap">
   <div class="sdks-eyebrow">Client SDKs</div>
   <h1 class="sdks-title">Use Majorsilence Reporting from any language</h1>
-  <p class="sdks-lead">Each SDK wraps the same RDL engine — subprocess, AOT binary, or native FFI — so you can render reports from your existing stack without a .NET dependency at the call site.</p>
+  <p class="sdks-lead">Python, PHP, Ruby and Rust libraries for rendering RDL reports and creating PDFs inside your own process. These pages document the 27.x line, currently pre-release.</p>
 
   <div class="sdks-grid">
 
@@ -176,12 +176,7 @@ description: "Client SDKs for Majorsilence Reporting — render RDL reports from
         <span class="sdk-card-name">majorsilence-reporting</span>
       </div>
       <div class="sdk-card-title">Python SDK</div>
-      <p class="sdk-card-desc">Python 3.10+. No runtime dependencies beyond the standard library. Subprocess, AOT binary, or in-process <code style="font-family:'IBM Plex Mono',monospace;font-size:12.5px;color:var(--accent);background:var(--accent-soft);padding:1px 5px;border-radius:4px">ctypes</code> FFI.</p>
-      <div class="sdk-card-modes">
-        <span class="sdk-mode-tag">subprocess</span>
-        <span class="sdk-mode-tag">AOT binary</span>
-        <span class="sdk-mode-tag">ctypes FFI</span>
-      </div>
+      <p class="sdk-card-desc">Python 3.10+. Render reports and create PDFs from your Python code, with report data from a database or from your program.</p>
       <div class="sdk-card-arrow">docs →</div>
     </a>
 
@@ -191,12 +186,7 @@ description: "Client SDKs for Majorsilence Reporting — render RDL reports from
         <span class="sdk-card-name">majorsilence/reporting</span>
       </div>
       <div class="sdk-card-title">PHP SDK</div>
-      <p class="sdk-card-desc">PHP 8.1+. No Composer runtime dependencies. Subprocess, AOT binary, or in-process PHP FFI. Streams reports directly to the browser.</p>
-      <div class="sdk-card-modes">
-        <span class="sdk-mode-tag">proc_open</span>
-        <span class="sdk-mode-tag">AOT binary</span>
-        <span class="sdk-mode-tag">PHP FFI</span>
-      </div>
+      <p class="sdk-card-desc">PHP 8.1+ with the FFI extension. Render reports and create PDFs from PHP, and stream them to the browser.</p>
       <div class="sdk-card-arrow">docs →</div>
     </a>
 
@@ -206,12 +196,7 @@ description: "Client SDKs for Majorsilence Reporting — render RDL reports from
         <span class="sdk-card-name">majorsilence_reporting</span>
       </div>
       <div class="sdk-card-title">Ruby SDK</div>
-      <p class="sdk-card-desc">Ruby 3.0+. No gem runtime dependencies. Subprocess, AOT binary, or in-process Fiddle FFI. Works with Rails, Sinatra, and Rack.</p>
-      <div class="sdk-card-modes">
-        <span class="sdk-mode-tag">subprocess</span>
-        <span class="sdk-mode-tag">AOT binary</span>
-        <span class="sdk-mode-tag">Fiddle FFI</span>
-      </div>
+      <p class="sdk-card-desc">Ruby 3.0+. Render reports and create PDFs from Ruby, in scripts or web apps.</p>
       <div class="sdk-card-arrow">docs →</div>
     </a>
 
@@ -221,18 +206,14 @@ description: "Client SDKs for Majorsilence Reporting — render RDL reports from
         <span class="sdk-card-name">majorsilence-reporting</span>
       </div>
       <div class="sdk-card-title">Rust SDK</div>
-      <p class="sdk-card-desc">Rust 2021 edition. One dependency (<code style="font-family:'IBM Plex Mono',monospace;font-size:12.5px;color:var(--accent);background:var(--accent-soft);padding:1px 5px;border-radius:4px">libloading</code>). Native FFI only — no subprocess, no .NET runtime. Thread-safe, Arc-backed library handle.</p>
-      <div class="sdk-card-modes">
-        <span class="sdk-mode-tag">libloading FFI</span>
-        <span class="sdk-mode-tag">Arc + Send + Sync</span>
-      </div>
+      <p class="sdk-card-desc">Rust 2021 edition. Render reports and create PDFs through a safe wrapper.</p>
       <div class="sdk-card-arrow">docs →</div>
     </a>
 
   </div>
 
   <div class="sdks-note">
-    <div class="sdks-note-title">All formats, all modes</div>
-    <p class="sdks-note-body">Every SDK supports <code>pdf</code>, <code>xlsx</code>, <code>csv</code>, <code>xml</code>, <code>rtf</code>, <code>tif</code>, and <code>html</code> in all integration modes. The AOT binary and native FFI modes additionally unlock <code>xlsx_table</code>, <code>tifb</code>, and <code>mht</code>. In-memory datasets (no database required) are available in all native FFI modes via <code>add_data()</code>.</p>
+    <div class="sdks-note-title">Output formats</div>
+    <p class="sdks-note-body">Reports render to <code>pdf</code>, <code>xlsx</code>, <code>xlsx_table</code>, <code>csv</code>, <code>xml</code>, <code>rtf</code>, <code>tif</code>, <code>tifb</code>, <code>html</code> and <code>mht</code>. Report data can come from a database or be passed in from your code.</p>
   </div>
 </div>

@@ -167,7 +167,7 @@ description: "SDK clients pour Majorsilence Reporting — générez des rapports
 <div class="sdks-wrap">
   <div class="sdks-eyebrow">SDK clients</div>
   <h1 class="sdks-title">Utilisez Majorsilence Reporting depuis n'importe quel langage</h1>
-  <p class="sdks-lead">Chaque SDK encapsule le même moteur RDL — sous-processus, binaire AOT ou FFI native — pour générer des rapports depuis votre pile technique existante, sans dépendance .NET au niveau de l'appel.</p>
+  <p class="sdks-lead">Des bibliothèques Python, PHP, Ruby et Rust pour générer des rapports RDL et créer des PDF dans votre propre processus. Ces pages décrivent la branche 27.x, encore en préversion.</p>
 
   <div class="sdks-grid">
 
@@ -177,12 +177,7 @@ description: "SDK clients pour Majorsilence Reporting — générez des rapports
         <span class="sdk-card-name">majorsilence-reporting</span>
       </div>
       <div class="sdk-card-title">SDK Python</div>
-      <p class="sdk-card-desc">Python 3.10+. Aucune dépendance runtime en dehors de la bibliothèque standard. Sous-processus, binaire AOT, ou FFI <code style="font-family:'IBM Plex Mono',monospace;font-size:12.5px;color:var(--accent);background:var(--accent-soft);padding:1px 5px;border-radius:4px">ctypes</code> en processus.</p>
-      <div class="sdk-card-modes">
-        <span class="sdk-mode-tag">sous-processus</span>
-        <span class="sdk-mode-tag">binaire AOT</span>
-        <span class="sdk-mode-tag">FFI ctypes</span>
-      </div>
+      <p class="sdk-card-desc">Python 3.10+. Générez des rapports et créez des PDF depuis votre code Python, avec des données issues d'une base ou de votre programme.</p>
       <div class="sdk-card-arrow">docs →</div>
     </a>
 
@@ -192,12 +187,7 @@ description: "SDK clients pour Majorsilence Reporting — générez des rapports
         <span class="sdk-card-name">majorsilence/reporting</span>
       </div>
       <div class="sdk-card-title">SDK PHP</div>
-      <p class="sdk-card-desc">PHP 8.1+. Aucune dépendance runtime Composer. Sous-processus, binaire AOT, ou FFI PHP en processus. Diffuse les rapports directement vers le navigateur.</p>
-      <div class="sdk-card-modes">
-        <span class="sdk-mode-tag">proc_open</span>
-        <span class="sdk-mode-tag">binaire AOT</span>
-        <span class="sdk-mode-tag">FFI PHP</span>
-      </div>
+      <p class="sdk-card-desc">PHP 8.1+ avec l'extension FFI. Générez des rapports et créez des PDF depuis PHP, et envoyez-les au navigateur.</p>
       <div class="sdk-card-arrow">docs →</div>
     </a>
 
@@ -207,12 +197,7 @@ description: "SDK clients pour Majorsilence Reporting — générez des rapports
         <span class="sdk-card-name">majorsilence_reporting</span>
       </div>
       <div class="sdk-card-title">SDK Ruby</div>
-      <p class="sdk-card-desc">Ruby 3.0+. Aucune dépendance gem runtime. Sous-processus, binaire AOT, ou FFI Fiddle en processus. Fonctionne avec Rails, Sinatra et Rack.</p>
-      <div class="sdk-card-modes">
-        <span class="sdk-mode-tag">sous-processus</span>
-        <span class="sdk-mode-tag">binaire AOT</span>
-        <span class="sdk-mode-tag">FFI Fiddle</span>
-      </div>
+      <p class="sdk-card-desc">Ruby 3.0+. Générez des rapports et créez des PDF depuis Ruby, dans des scripts ou des applications web.</p>
       <div class="sdk-card-arrow">docs →</div>
     </a>
 
@@ -222,18 +207,14 @@ description: "SDK clients pour Majorsilence Reporting — générez des rapports
         <span class="sdk-card-name">majorsilence-reporting</span>
       </div>
       <div class="sdk-card-title">SDK Rust</div>
-      <p class="sdk-card-desc">Édition Rust 2021. Une seule dépendance (<code style="font-family:'IBM Plex Mono',monospace;font-size:12.5px;color:var(--accent);background:var(--accent-soft);padding:1px 5px;border-radius:4px">libloading</code>). FFI native uniquement — pas de sous-processus, pas de runtime .NET. Handle de bibliothèque thread-safe, adossé à <code style="font-family:'IBM Plex Mono',monospace;font-size:12.5px;color:var(--accent);background:var(--accent-soft);padding:1px 5px;border-radius:4px">Arc</code>.</p>
-      <div class="sdk-card-modes">
-        <span class="sdk-mode-tag">FFI libloading</span>
-        <span class="sdk-mode-tag">Arc + Send + Sync</span>
-      </div>
+      <p class="sdk-card-desc">Édition Rust 2021. Générez des rapports et créez des PDF au travers d'une interface sûre.</p>
       <div class="sdk-card-arrow">docs →</div>
     </a>
 
   </div>
 
   <div class="sdks-note">
-    <div class="sdks-note-title">Tous les formats, tous les modes</div>
-    <p class="sdks-note-body">Chaque SDK prend en charge <code>pdf</code>, <code>xlsx</code>, <code>csv</code>, <code>xml</code>, <code>rtf</code>, <code>tif</code>, et <code>html</code> dans tous les modes d'intégration. Le binaire AOT et les modes FFI natifs débloquent en plus <code>xlsx_table</code>, <code>tifb</code>, et <code>mht</code>. Les jeux de données en mémoire (sans base de données) sont disponibles dans tous les modes FFI natifs via <code>add_data()</code>.</p>
+    <div class="sdks-note-title">Formats de sortie</div>
+    <p class="sdks-note-body">Les rapports peuvent être produits en <code>pdf</code>, <code>xlsx</code>, <code>xlsx_table</code>, <code>csv</code>, <code>xml</code>, <code>rtf</code>, <code>tif</code>, <code>tifb</code>, <code>html</code> et <code>mht</code>. Les données viennent d'une base de données ou de votre code.</p>
   </div>
 </div>

@@ -2,7 +2,7 @@
 layout: default
 lang: zh
 title: "Python SDK"
-description: "从 Python 使用 Majorsilence Reporting —— 子进程、AOT 二进制文件,或原生 ctypes FFI。"
+description: "使用 Majorsilence Reporting 和 Majorsilence PDF 27.x,从 Python 渲染 RDL 报表并创建 PDF 文件:安装、环境要求、示例和常见错误。"
 ---
 
 <style>
@@ -173,26 +173,33 @@ description: "从 Python 使用 Majorsilence Reporting —— 子进程、AOT �
     color: var(--ink-soft);
     margin-bottom: 16px;
   }
+  .table-scroll { overflow-x: auto; }
+  .api-table.wrap td:first-child { white-space: normal; }
 </style>
 
 <div class="docs-wrap">
-  <a href="{{ '/zh/sdks/' | relative_url }}" class="docs-back">← SDK</a>
+  <a href="{{ '/zh/sdks/' | relative_url }}" class="docs-back">← SDKs</a>
 
   <div class="docs-eyebrow">Python SDK</div>
-  <h1 class="docs-title">majorsilence-reporting</h1>
-  <p class="docs-lead">从 Python 生成 PDF、Excel、CSV 等格式的 RDL 报表——通过子进程、AOT 二进制文件,或进程内 ctypes FFI。除标准库外无其他运行时依赖。</p>
+  <h1 class="docs-title">面向 Python 的报表与 PDF</h1>
+  <p class="docs-lead"><code>majorsilence-reporting</code> 将 RDL 报表文件渲染为 PDF、Excel、CSV、HTML 等格式。<code>majorsilence-pdf</code> 用代码创建 PDF 文档。两者都是在您的进程内运行的普通 Python 库。</p>
+
+  <div class="docs-note"><strong>本页介绍的是 27.x 版本,目前仍为预发布版</strong>(<code>27.0.0a16</code>)。正式版发布前,部分细节可能发生变化。</div>
 
   <div class="docs-toc">
     <div class="docs-toc-title">本页内容</div>
     <ol>
       <li><a href="#install">安装</a></li>
-      <li><a href="#modes">集成模式</a></li>
-      <li><a href="#report">Report(子进程)</a></li>
-      <li><a href="#aot">ReportAot(AOT 二进制)</a></li>
-      <li><a href="#native">report_native(FFI)</a></li>
-      <li><a href="#api">核心 API</a></li>
-      <li><a href="#add-data">内存数据集</a></li>
+      <li><a href="#requirements">环境要求</a></li>
+      <li><a href="#report">渲染报表</a></li>
       <li><a href="#formats">导出格式</a></li>
+      <li><a href="#parameters">参数</a></li>
+      <li><a href="#database">数据库连接</a></li>
+      <li><a href="#data">用 Python 代码提供数据</a></li>
+      <li><a href="#web">Web 应用</a></li>
+      <li><a href="#pdf">创建 PDF 文档</a></li>
+      <li><a href="#errors">常见错误</a></li>
+      <li><a href="#links">源代码与链接</a></li>
     </ol>
   </div>
 
@@ -200,152 +207,443 @@ description: "从 Python 使用 Majorsilence Reporting —— 子进程、AOT �
 
   <div class="docs-section">
     <h2 class="docs-h2">安装</h2>
-    <p class="docs-p">通过 PyPI 安装(需要 Python 3.10+):</p>
-    <pre><span class="tok-cm"># PyPI</span>
-pip install majorsilence-reporting
-
-<span class="tok-cm"># 或以可编辑模式从源代码安装</span>
-pip install -e .</pre>
-    <p class="docs-p">无运行时依赖——仅使用 Python 标准库(<code>subprocess</code>、<code>ctypes</code>、<code>tempfile</code>)。</p>
+    <p class="docs-p">需要 Python 3.10 或更高版本。两个软件包相互独立,按需安装即可,建议安装在虚拟环境中。</p>
+<pre>pip install majorsilence-reporting==27.0.0a16
+pip install majorsilence-pdf==27.0.0a16</pre>
+    <p class="docs-p">请按上面所示固定版本号,或者添加 <code>--pre</code>。否则 <code>pip</code> 安装的是较旧的 26.x 版本,本页内容不适用于它。</p>
   </div>
 
-  <hr class="docs-rule" id="modes">
+  <hr class="docs-rule" id="requirements">
 
   <div class="docs-section">
-    <h2 class="docs-h2">集成模式</h2>
-    <p class="docs-p">根据你部署报表引擎的方式,提供三个可用的类:</p>
-    <table class="api-table">
-      <thead><tr><th>类</th><th>机制</th><th>前提条件</th></tr></thead>
+    <h2 class="docs-h2">环境要求</h2>
+    <p class="docs-p">PyPI 上的软件包为下列平台提供了已编译的库。选择部署目标之前请先查看此表:报表软件包 <code>27.0.0a16</code> 存在一些 <code>pip</code> 无法检测到的限制。</p>
+    <div class="table-scroll"><table class="api-table wrap">
+      <thead><tr><th>平台</th><th>majorsilence-reporting</th><th>majorsilence-pdf</th></tr></thead>
       <tbody>
-        <tr><td>Report</td><td>以子进程方式启动 <code>dotnet RdlCmd.dll</code>。</td><td>服务器上已安装 .NET 运行时。</td></tr>
-        <tr><td>ReportAot</td><td>启动自包含的 AOT 编译 <code>RdlCmd</code> 二进制文件。</td><td>AOT 二进制文件与应用一同部署。无需 .NET 运行时。</td></tr>
-        <tr><td>report_native.Report</td><td>通过 <code>ctypes</code> 在进程内加载 <code>librdlnative.so</code>。</td><td>已部署原生库及相关 <code>.so</code> 文件。启动时调用一次 <code>load_library()</code>。</td></tr>
+        <tr><td>Linux x64</td><td>glibc 2.43 或更高版本(例如 Ubuntu 26.04)。在更旧的系统上可以安装,但无法加载。</td><td>glibc 2.34 或更高版本(Ubuntu 22.04、Debian 12、RHEL 9)</td></tr>
+        <tr><td>Linux arm64</td><td>glibc 2.38 或更高版本(Ubuntu 24.04、Debian 13)</td><td>glibc 2.34 或更高版本</td></tr>
+        <tr><td>Windows x64</td><td>已包含</td><td>已包含</td></tr>
+        <tr><td>Windows arm64</td><td>未包含,需自行提供库</td><td>已包含</td></tr>
+        <tr><td>macOS arm64</td><td>27.0.0a16 中打包的库无法使用,需自行提供</td><td>macOS 12 或更高版本</td></tr>
+        <tr><td>macOS x86-64</td><td>未包含,需自行提供库</td><td>macOS 12 或更高版本</td></tr>
+        <tr><td>Alpine / musl</td><td>不支持</td><td>未包含</td></tr>
       </tbody>
-    </table>
+    </table></div>
+    <h3 class="docs-h3">Linux 系统库</h3>
+    <p class="docs-p">两个库都需要 ICU(<code>libicu</code>)。报表库还需要 <code>libfontconfig1</code>。容器镜像和精简安装的服务器通常两者都没有。ICU 软件包的名称带有版本号:Ubuntu 24.04 上是 <code>libicu74</code>,Debian 13 上是 <code>libicu76</code>,Ubuntu 26.04 上是 <code>libicu78</code>。</p>
+<pre><span class="tok-cm"># Ubuntu 26.04</span>
+sudo apt-get install libfontconfig1 libicu78 fonts-liberation</pre>
+    <p class="docs-p">缺少 ICU 时,Python 进程会<strong>直接中止</strong>,没有可以捕获的异常。如果无法安装 ICU,请在加载库之前设置以下变量:</p>
+<pre>export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1</pre>
+    <div class="docs-note">使用此设置后,无法按区域设置格式化日期、数字和货币,SQL Server 驱动程序也无法工作。建议安装 ICU。</div>
+    <h3 class="docs-h3">字体</h3>
+    <p class="docs-p">即使系统没有安装任何字体,报表渲染出的 PDF 文字也清晰可读。要获得预期的外观,请安装报表中指定的字体;在 Debian 和 Ubuntu 上,<code>fonts-liberation</code> 提供与 Arial、Times New Roman 和 Courier New 度量一致的替代字体。PDF 库的规则有所不同:其内置字体仅覆盖 Windows-1252,其他字符(包括中文)需要 TrueType 字体文件(参见<a href="#fonts-and-images">字体和图像</a>)。</p>
+    <h3 class="docs-h3">Docker</h3>
+    <p class="docs-p">此镜像包含两个软件包在 Linux 上所需的全部依赖。它运行本页的报表示例(构建目录中的 <code>sales.rdl</code>、<code>create_db.py</code> 和 <code>render.py</code>)。在 arm64 主机上或使用其他基础镜像时,请相应调整 ICU 软件包名称。</p>
+<pre>FROM ubuntu:26.04
+
+RUN apt-get update \
+ &amp;&amp; apt-get install -y --no-install-recommends \
+      python3 python3-venv libfontconfig1 libicu78 fonts-liberation \
+ &amp;&amp; rm -rf /var/lib/apt/lists/*
+
+RUN python3 -m venv /venv \
+ &amp;&amp; /venv/bin/pip install majorsilence-reporting==27.0.0a16 majorsilence-pdf==27.0.0a16
+
+WORKDIR /app
+COPY . .
+RUN /venv/bin/python create_db.py
+CMD ["/venv/bin/python", "render.py"]</pre>
+    <h3 class="docs-h3">自行提供库</h3>
+    <p class="docs-p">如果报表软件包中没有可用的库,请从<a href="https://github.com/majorsilence/Reporting/releases/tag/v27.0.0-alpha.16">对应的发布版本</a>下载适用于您平台的 <code>majorsilence-reporting-rdlnative</code>,解压后按路径加载,而不是调用 <code>load_bundled_library()</code>。macOS 压缩包同时包含 <code>osx-arm64</code> 和 <code>osx-x64</code>,请选择与您的 Python 架构一致的那个。本页未测试 macOS 上的这种方式。<code>majorsilence_pdf.load_library()</code> 以同样的方式使用 <code>pdfnative</code> 压缩包。</p>
+<pre><span class="tok-kw">from</span> majorsilence_reporting <span class="tok-kw">import</span> load_library
+
+<span class="tok-cm"># 压缩包中的其他文件要与库放在同一文件夹中。</span>
+lib = load_library(
+    <span class="tok-str">"/opt/majorsilence-reporting-rdlnative/osx-arm64/publish/rdlnative.dylib"</span>
+)</pre>
   </div>
 
   <hr class="docs-rule" id="report">
 
   <div class="docs-section">
-    <h2 class="docs-h2">Report —— 子进程(dotnet)</h2>
-    <pre><span class="tok-kw">from</span> majorsilence_reporting <span class="tok-kw">import</span> Report
+    <h2 class="docs-h2">渲染报表</h2>
+    <p class="docs-p">报表由 RDL 文件描述,可以手工编写,也可以用报表设计器制作。下面三个文件构成一个完整示例,请将它们保存在同一文件夹中。</p>
+    <h3 class="docs-h3">报表及其数据</h3>
+    <p class="docs-p"><code>sales.rdl</code> 包含两个参数、一个数据库查询和一个表格:</p>
+<pre>&lt;?xml version="1.0" encoding="utf-8"?&gt;
+&lt;Report xmlns="http://schemas.microsoft.com/sqlserver/reporting/2005/01/reportdefinition"&gt;
+  &lt;PageWidth&gt;8.5in&lt;/PageWidth&gt;
+  &lt;PageHeight&gt;11in&lt;/PageHeight&gt;
+  &lt;Width&gt;6in&lt;/Width&gt;
+  &lt;ReportParameters&gt;
+    &lt;ReportParameter Name="Title"&gt;
+      &lt;DataType&gt;String&lt;/DataType&gt;
+      &lt;DefaultValue&gt;&lt;Values&gt;&lt;Value&gt;Sales&lt;/Value&gt;&lt;/Values&gt;&lt;/DefaultValue&gt;
+    &lt;/ReportParameter&gt;
+    &lt;ReportParameter Name="MinAmount"&gt;
+      &lt;DataType&gt;Integer&lt;/DataType&gt;
+      &lt;DefaultValue&gt;&lt;Values&gt;&lt;Value&gt;0&lt;/Value&gt;&lt;/Values&gt;&lt;/DefaultValue&gt;
+    &lt;/ReportParameter&gt;
+  &lt;/ReportParameters&gt;
+  &lt;DataSources&gt;
+    &lt;DataSource Name="DS1"&gt;
+      &lt;ConnectionProperties&gt;
+        &lt;DataProvider&gt;Microsoft.Data.Sqlite&lt;/DataProvider&gt;
+        &lt;ConnectString&gt;Data Source=sales.db&lt;/ConnectString&gt;
+      &lt;/ConnectionProperties&gt;
+    &lt;/DataSource&gt;
+  &lt;/DataSources&gt;
+  &lt;DataSets&gt;
+    &lt;DataSet Name="Data"&gt;
+      &lt;Query&gt;
+        &lt;DataSourceName&gt;DS1&lt;/DataSourceName&gt;
+        &lt;CommandText&gt;SELECT product, amount FROM sales WHERE amount &gt;= @MinAmount ORDER BY product&lt;/CommandText&gt;
+        &lt;QueryParameters&gt;
+          &lt;QueryParameter Name="@MinAmount"&gt;&lt;Value&gt;=Parameters!MinAmount.Value&lt;/Value&gt;&lt;/QueryParameter&gt;
+        &lt;/QueryParameters&gt;
+      &lt;/Query&gt;
+      &lt;Fields&gt;
+        &lt;Field Name="product"&gt;&lt;DataField&gt;product&lt;/DataField&gt;&lt;/Field&gt;
+        &lt;Field Name="amount"&gt;&lt;DataField&gt;amount&lt;/DataField&gt;&lt;/Field&gt;
+      &lt;/Fields&gt;
+    &lt;/DataSet&gt;
+  &lt;/DataSets&gt;
+  &lt;Body&gt;
+    &lt;Height&gt;1in&lt;/Height&gt;
+    &lt;ReportItems&gt;
+      &lt;Textbox Name="Heading"&gt;
+        &lt;Value&gt;=Parameters!Title.Value&lt;/Value&gt;
+        &lt;Height&gt;0.4in&lt;/Height&gt;
+        &lt;Width&gt;6in&lt;/Width&gt;
+        &lt;Style&gt;&lt;FontSize&gt;18pt&lt;/FontSize&gt;&lt;FontWeight&gt;Bold&lt;/FontWeight&gt;&lt;/Style&gt;
+      &lt;/Textbox&gt;
+      &lt;Table Name="SalesTable"&gt;
+        &lt;Top&gt;0.5in&lt;/Top&gt;
+        &lt;DataSetName&gt;Data&lt;/DataSetName&gt;
+        &lt;TableColumns&gt;
+          &lt;TableColumn&gt;&lt;Width&gt;4in&lt;/Width&gt;&lt;/TableColumn&gt;
+          &lt;TableColumn&gt;&lt;Width&gt;2in&lt;/Width&gt;&lt;/TableColumn&gt;
+        &lt;/TableColumns&gt;
+        &lt;Header&gt;
+          &lt;TableRows&gt;&lt;TableRow&gt;&lt;Height&gt;0.25in&lt;/Height&gt;&lt;TableCells&gt;
+            &lt;TableCell&gt;&lt;ReportItems&gt;&lt;Textbox Name="H1"&gt;&lt;Value&gt;Product&lt;/Value&gt;&lt;Style&gt;&lt;FontWeight&gt;Bold&lt;/FontWeight&gt;&lt;/Style&gt;&lt;/Textbox&gt;&lt;/ReportItems&gt;&lt;/TableCell&gt;
+            &lt;TableCell&gt;&lt;ReportItems&gt;&lt;Textbox Name="H2"&gt;&lt;Value&gt;Amount&lt;/Value&gt;&lt;Style&gt;&lt;FontWeight&gt;Bold&lt;/FontWeight&gt;&lt;/Style&gt;&lt;/Textbox&gt;&lt;/ReportItems&gt;&lt;/TableCell&gt;
+          &lt;/TableCells&gt;&lt;/TableRow&gt;&lt;/TableRows&gt;
+        &lt;/Header&gt;
+        &lt;Details&gt;
+          &lt;TableRows&gt;&lt;TableRow&gt;&lt;Height&gt;0.25in&lt;/Height&gt;&lt;TableCells&gt;
+            &lt;TableCell&gt;&lt;ReportItems&gt;&lt;Textbox Name="Product"&gt;&lt;Value&gt;=Fields!product.Value&lt;/Value&gt;&lt;/Textbox&gt;&lt;/ReportItems&gt;&lt;/TableCell&gt;
+            &lt;TableCell&gt;&lt;ReportItems&gt;&lt;Textbox Name="Amount"&gt;&lt;Value&gt;=Fields!amount.Value&lt;/Value&gt;&lt;/Textbox&gt;&lt;/ReportItems&gt;&lt;/TableCell&gt;
+          &lt;/TableCells&gt;&lt;/TableRow&gt;&lt;/TableRows&gt;
+        &lt;/Details&gt;
+      &lt;/Table&gt;
+    &lt;/ReportItems&gt;
+  &lt;/Body&gt;
+&lt;/Report&gt;</pre>
+    <p class="docs-p"><code>create_db.py</code> 创建报表读取的 SQLite 数据库。运行一次即可。</p>
+<pre><span class="tok-kw">import</span> sqlite3
 
-rpt = Report(
-    report_path  = <span class="tok-str">'/path/to/report.rdl'</span>,
-    rdl_cmd_path = <span class="tok-str">'/path/to/RdlCmd.dll'</span>,
-)
-rpt.set_connection_string(<span class="tok-str">'Data Source=/path/to/data.db'</span>)
-rpt.set_parameter(<span class="tok-str">'StartDate'</span>, <span class="tok-str">'2026-01-01'</span>)
+db = sqlite3.connect(<span class="tok-str">"sales.db"</span>)
+db.execute(<span class="tok-str">"CREATE TABLE IF NOT EXISTS sales (product TEXT, amount INTEGER)"</span>)
+db.execute(<span class="tok-str">"DELETE FROM sales"</span>)
+db.executemany(<span class="tok-str">"INSERT INTO sales VALUES (?, ?)"</span>,
+               [(<span class="tok-str">"Chai"</span>, 1250), (<span class="tok-str">"Chang"</span>, 980), (<span class="tok-str">"Tofu"</span>, 560)])
+db.commit()
+db.close()</pre>
+    <h3 class="docs-h3">导出到文件和内存</h3>
+    <p class="docs-p"><code>render.py</code> 写出一个 PDF 和一个 Excel 文件,然后以字节形式获取 CSV:</p>
+<pre><span class="tok-kw">from</span> pathlib <span class="tok-kw">import</span> Path
 
-<span class="tok-cm"># 保存为文件</span>
-rpt.export(<span class="tok-str">'pdf'</span>, <span class="tok-str">'/tmp/output.pdf'</span>)
+<span class="tok-kw">from</span> majorsilence_reporting <span class="tok-kw">import</span> load_bundled_library
+<span class="tok-kw">from</span> majorsilence_reporting.report_native <span class="tok-kw">import</span> Report
 
-<span class="tok-cm"># 或在内存中获取字节(例如用于 Flask 响应)</span>
-data = rpt.export_to_memory(<span class="tok-str">'pdf'</span>)
-<span class="tok-kw">return</span> Response(data, mimetype=<span class="tok-str">'application/pdf'</span>)</pre>
-  </div>
+lib = load_bundled_library()  <span class="tok-cm"># 每个进程一次</span>
 
-  <hr class="docs-rule" id="aot">
+here = Path(__file__).resolve().parent
+report = Report(lib, str(here / <span class="tok-str">"sales.rdl"</span>))
+report.set_connection_string(<span class="tok-str">f"Data Source={here / 'sales.db'}"</span>)
+report.set_parameter(<span class="tok-str">"Title"</span>, <span class="tok-str">"Best sellers"</span>)
+report.set_parameter(<span class="tok-str">"MinAmount"</span>, <span class="tok-str">"900"</span>)
 
-  <div class="docs-section">
-    <h2 class="docs-h2">ReportAot —— AOT 二进制</h2>
-    <p class="docs-p">与 <code>Report</code> 使用相同的 API,但指向自包含的二进制文件,而非 DLL。服务器无需 .NET 运行时。</p>
-    <pre><span class="tok-kw">from</span> majorsilence_reporting <span class="tok-kw">import</span> ReportAot
+report.export(<span class="tok-str">"pdf"</span>, str(here / <span class="tok-str">"sales.pdf"</span>))
+report.export(<span class="tok-str">"xlsx"</span>, str(here / <span class="tok-str">"sales.xlsx"</span>))
 
-rpt = ReportAot(
-    report_path  = <span class="tok-str">'/path/to/report.rdl'</span>,
-    rdl_cmd_path = <span class="tok-str">'/path/to/RdlCmd'</span>,   <span class="tok-cm"># 自包含二进制文件,无 .dll 扩展名</span>
-)
-rpt.set_connection_string(<span class="tok-str">'Data Source=/path/to/data.db'</span>)
-data = rpt.export_to_memory(<span class="tok-str">'xlsx'</span>)
-
-<span class="tok-cm"># ReportAot 还支持 xlsx_table、tifb 和 mht</span>
-data = rpt.export_to_memory(<span class="tok-str">'xlsx_table'</span>)</pre>
-  </div>
-
-  <hr class="docs-rule" id="native">
-
-  <div class="docs-section">
-    <h2 class="docs-h2">report_native —— 进程内 FFI</h2>
-    <p class="docs-p">原生模式通过 <code>ctypes</code> 将 <code>librdlnative.so</code> 直接加载到 Python 进程中。不会启动任何子进程,是延迟最低的选项。它还支持真正的内存渲染——报表字节直接从原生缓冲区返回,无需写入临时文件。</p>
-    <pre><span class="tok-kw">from</span> majorsilence_reporting.report_native <span class="tok-kw">import</span> load_library, Report
-
-<span class="tok-cm"># 在进程启动时调用一次。加载 librdlnative.so 及所有相关库。</span>
-lib = load_library(<span class="tok-str">'/path/to/librdlnative.so'</span>)
-
-rpt = Report(lib, report_path=<span class="tok-str">'/path/to/report.rdl'</span>)
-rpt.set_connection_string(<span class="tok-str">'Data Source=/path/to/data.db'</span>)
-
-<span class="tok-cm"># 直接从原生缓冲区返回字节——不写入临时文件</span>
-data = rpt.export_to_memory(<span class="tok-str">'pdf'</span>)
-
-<span class="tok-cm"># 作为二进制响应传递给 Django / FastAPI / Flask</span>
-<span class="tok-kw">return</span> Response(data, media_type=<span class="tok-str">'application/pdf'</span>)</pre>
-
-    <div class="docs-note">
-      <code>load_library()</code> 会设置 <code>RDLNATIVE_LIB_DIR</code>,并以 <code>RTLD_GLOBAL</code> 方式预加载所有相关的 <code>.so</code> / <code>.dylib</code> 文件,以便 .NET P/Invoke 能正确解析它们。请在创建任何 <code>Report</code> 实例之前,每个进程调用一次。
-    </div>
-  </div>
-
-  <hr class="docs-rule" id="api">
-
-  <div class="docs-section">
-    <h2 class="docs-h2">核心 API</h2>
-    <p class="docs-p">三个类共享同一接口:</p>
-    <table class="api-table">
-      <thead><tr><th>方法</th><th>说明</th></tr></thead>
+csv_text = report.export_to_memory(<span class="tok-str">"csv"</span>).decode(<span class="tok-str">"utf-8-sig"</span>)
+print(csv_text)</pre>
+    <div class="table-scroll"><table class="api-table">
+      <thead><tr><th>调用</th><th>说明</th></tr></thead>
       <tbody>
-        <tr><td>set_connection_string(cs)</td><td>设置报表所使用的数据库连接字符串。需在 <code>export</code> 之前调用。</td></tr>
-        <tr><td>set_parameter(name, value)</td><td>设置一个具名报表参数。两个参数均为字符串。可根据需要多次调用。</td></tr>
-        <tr><td>export(format, path)</td><td>渲染报表并将输出写入磁盘上的 <code>path</code>。</td></tr>
-        <tr><td>export_to_memory(format)</td><td>渲染并以 <code>bytes</code>(二进制格式)或 <code>str</code>(文本格式)形式返回输出。对于 <code>report_native.Report</code>,始终返回 <code>bytes</code>。</td></tr>
+        <tr><td><code>load_bundled_library()</code></td><td>加载软件包自带的库。每个进程调用一次。</td></tr>
+        <tr><td><code>load_library(path)</code></td><td>加载您自行提供的库。</td></tr>
+        <tr><td><code>Report(lib, rdl_path)</code></td><td>一个报表。请从 <code>majorsilence_reporting.report_native</code> 导入;顶层的 <code>majorsilence_reporting.Report</code> 是另一个类,本页不涉及。</td></tr>
+        <tr><td><code>set_parameter(name, value)</code></td><td>设置报表参数。<code>value</code> 必须是 <code>str</code>。</td></tr>
+        <tr><td><code>set_connection_string(cs)</code></td><td>替换报表中保存的连接字符串。</td></tr>
+        <tr><td><code>add_data(dataset, rows)</code></td><td>使用代码中的数据行代替数据集的查询。</td></tr>
+        <tr><td><code>export(format, path)</code></td><td>渲染到文件。</td></tr>
+        <tr><td><code>export_to_memory(format)</code></td><td>渲染并返回 <code>bytes</code>,文本格式也是如此。</td></tr>
       </tbody>
-    </table>
-  </div>
-
-  <hr class="docs-rule" id="add-data">
-
-  <div class="docs-section">
-    <h2 class="docs-h2">内存数据集</h2>
-    <p class="docs-p"><code>report_native.Report</code> 支持通过 <code>add_data()</code> 完全在内存中提供数据——无需数据库连接。传入数据集名称和一个字典列表,其中每个值都是字符串。</p>
-    <pre><span class="tok-kw">from</span> majorsilence_reporting.report_native <span class="tok-kw">import</span> load_library, Report
-
-lib = load_library(<span class="tok-str">'/path/to/librdlnative.so'</span>)
-rpt = Report(lib, report_path=<span class="tok-str">'/path/to/report.rdl'</span>)
-
-rpt.add_data(<span class="tok-str">'SalesData'</span>, [
-    {<span class="tok-str">'Product'</span>: <span class="tok-str">'PDF Library Pro'</span>,  <span class="tok-str">'Revenue'</span>: <span class="tok-str">'1200.00'</span>, <span class="tok-str">'Units'</span>: <span class="tok-str">'3'</span>},
-    {<span class="tok-str">'Product'</span>: <span class="tok-str">'Report Designer'</span>,   <span class="tok-str">'Revenue'</span>: <span class="tok-str">'250.00'</span>,  <span class="tok-str">'Units'</span>: <span class="tok-str">'1'</span>},
-    {<span class="tok-str">'Product'</span>: <span class="tok-str">'Support (12 mo.)'</span>,  <span class="tok-str">'Revenue'</span>: <span class="tok-str">'500.00'</span>,  <span class="tok-str">'Units'</span>: <span class="tok-str">'1'</span>},
-])
-
-data = rpt.export_to_memory(<span class="tok-str">'pdf'</span>)</pre>
-    <div class="docs-note">
-      <code>add_data()</code> 会自动设置 <code>SkipDatabaseSchemaValidation</code>。数据集名称必须与 <code>.rdl</code> 文件中定义的数据集匹配。所有字段值都必须是字符串——在传入前请先转换数字和日期。
-    </div>
+    </table></div>
   </div>
 
   <hr class="docs-rule" id="formats">
 
   <div class="docs-section">
     <h2 class="docs-h2">导出格式</h2>
-    <table class="api-table">
-      <thead><tr><th>格式字符串</th><th>输出</th><th>可用范围</th></tr></thead>
+    <div class="table-scroll"><table class="api-table">
+      <thead><tr><th>格式</th><th>输出</th></tr></thead>
       <tbody>
-        <tr><td><code>pdf</code></td><td>PDF</td><td>所有模式</td></tr>
-        <tr><td><code>csv</code></td><td>CSV 文本</td><td>所有模式</td></tr>
-        <tr><td><code>xlsx</code></td><td>Excel 工作簿</td><td>所有模式</td></tr>
-        <tr><td><code>xml</code></td><td>XML 数据</td><td>所有模式</td></tr>
-        <tr><td><code>rtf</code></td><td>Rich Text Format</td><td>所有模式</td></tr>
-        <tr><td><code>tif</code></td><td>TIFF 图像(彩色)</td><td>所有模式</td></tr>
-        <tr><td><code>html</code></td><td>HTML</td><td>所有模式</td></tr>
-        <tr><td><code>xlsx_table</code></td><td>Excel(表格样式)</td><td>仅 ReportAot + 原生模式</td></tr>
-        <tr><td><code>tifb</code></td><td>TIFF 图像(黑白)</td><td>仅 ReportAot + 原生模式</td></tr>
-        <tr><td><code>mht</code></td><td>MHTML 网页存档</td><td>仅 ReportAot + 原生模式</td></tr>
+        <tr><td><code>pdf</code></td><td>PDF</td></tr>
+        <tr><td><code>xlsx</code></td><td>Excel 工作簿</td></tr>
+        <tr><td><code>xlsx_table</code></td><td>Excel 工作簿(表格布局)</td></tr>
+        <tr><td><code>csv</code></td><td>逗号分隔值</td></tr>
+        <tr><td><code>html</code></td><td>HTML</td></tr>
+        <tr><td><code>mht</code></td><td>MHTML 网页归档</td></tr>
+        <tr><td><code>xml</code></td><td>XML</td></tr>
+        <tr><td><code>rtf</code></td><td>RTF 富文本格式</td></tr>
+        <tr><td><code>tif</code></td><td>彩色 TIFF(文件非常大)</td></tr>
+        <tr><td><code>tifb</code></td><td>黑白 TIFF</td></tr>
       </tbody>
-    </table>
-    <div class="docs-note">
-      无法识别的格式字符串会静默回退为 <code>pdf</code>。所有方法都是同步的——如需从异步代码中调用而不阻塞,请将其包装在 <code>asyncio.get_event_loop().run_in_executor(None, ...)</code> 中。
-    </div>
+    </table></div>
+    <div class="docs-note">格式名称区分大小写。任何其他字符串(包括 <code>PDF</code> 或 <code>docx</code>)都会<strong>生成 PDF 且不报错</strong>。代码仓库中那份 19 页的示例报表,彩色 TIFF 约 200 MB,<code>tifb</code> 约 9 MB。</div>
+  </div>
+
+  <hr class="docs-rule" id="parameters">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">参数</h2>
+    <p class="docs-p">所有值都以字符串传入,并转换为报表声明的类型;无法转换的值会引发 <code>RuntimeError</code>。未设置的参数使用报表中的默认值。报表未声明的参数名会被忽略,请检查拼写。</p>
+  </div>
+
+  <hr class="docs-rule" id="database">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">数据库连接</h2>
+    <p class="docs-p"><code>set_connection_string()</code> 替换报表中的连接字符串。它不会改变数据库类型:类型由 RDL 文件中的 <code>&lt;DataProvider&gt;</code> 元素决定。以下四种已经过测试:</p>
+    <div class="table-scroll"><table class="api-table wrap">
+      <thead><tr><th>数据库</th><th>RDL 中的 DataProvider</th><th>连接字符串示例</th></tr></thead>
+      <tbody>
+        <tr><td>SQLite</td><td><code>Microsoft.Data.Sqlite</code></td><td><code>Data Source=/srv/app/sales.db</code></td></tr>
+        <tr><td>PostgreSQL</td><td><code>PostgreSQL</code></td><td><code>Host=db;Port=5432;Database=shop;Username=app;Password=...</code></td></tr>
+        <tr><td>MySQL</td><td><code>MySQL.NET</code></td><td><code>Server=db;Port=3306;Database=shop;User ID=app;Password=...</code></td></tr>
+        <tr><td>SQL Server</td><td><code>Microsoft.Data.SqlClient</code></td><td><code>Server=db,1433;Database=shop;User ID=app;Password=...;TrustServerCertificate=True</code></td></tr>
+      </tbody>
+    </table></div>
+    <div class="docs-note"><strong>请检查输出结果。</strong>如果无法访问数据库,或报表指定了未知的提供程序,报表可能渲染出空表格而不引发异常。SQLite 请使用绝对路径:相对路径按当前工作目录解析,不存在的文件会被创建为空文件,随后报 <code>no such table</code> 错误。连接字符串应来自环境变量或密钥存储,而不是用户输入。</div>
+  </div>
+
+  <hr class="docs-rule" id="data">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">用 Python 代码提供数据</h2>
+    <p class="docs-p"><code>add_data()</code> 向数据集提供数据行,因此不需要数据库。第一个参数是 RDL 文件中的数据集名称(这里是 <code>Data</code>),字典的键是其字段名。</p>
+<pre><span class="tok-kw">from</span> pathlib <span class="tok-kw">import</span> Path
+
+<span class="tok-kw">from</span> majorsilence_reporting <span class="tok-kw">import</span> load_bundled_library
+<span class="tok-kw">from</span> majorsilence_reporting.report_native <span class="tok-kw">import</span> Report
+
+lib = load_bundled_library()
+
+report = Report(lib, str(Path(__file__).resolve().parent / <span class="tok-str">"sales.rdl"</span>))
+report.set_parameter(<span class="tok-str">"Title"</span>, <span class="tok-str">"From Python"</span>)
+
+orders = [(<span class="tok-str">"Widget"</span>, 1250.00), (<span class="tok-str">"Gadget"</span>, 980.50)]
+report.add_data(<span class="tok-str">"Data"</span>, [
+    {<span class="tok-str">"product"</span>: name, <span class="tok-str">"amount"</span>: <span class="tok-str">f"{amount:.2f}"</span>} <span class="tok-kw">for</span> name, amount <span class="tok-kw">in</span> orders
+])
+
+pdf_bytes = report.export_to_memory(<span class="tok-str">"pdf"</span>)
+Path(<span class="tok-str">"from_code.pdf"</span>).write_bytes(pdf_bytes)
+print(report.export_to_memory(<span class="tok-str">"csv"</span>).decode(<span class="tok-str">"utf-8-sig"</span>))</pre>
+    <p class="docs-p">数据集名称和字段名区分大小写,写错时得到的是空表格或空单元格,而不是错误。值以文本形式传递,日期和小数请自行格式化。查询的 <code>WHERE</code> 子句和查询参数不作用于这些数据行,请在 Python 中过滤。空列表会被忽略,改为执行报表的查询。</p>
+  </div>
+
+  <hr class="docs-rule" id="web">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">Web 应用</h2>
+    <p class="docs-p">应用启动时加载一次库,并为每个请求创建一个新的 <code>Report</code>。下面的 Flask 路由(<code>pip install flask</code>)返回 PDF 而不写任何文件:</p>
+<pre><span class="tok-kw">from</span> pathlib <span class="tok-kw">import</span> Path
+
+<span class="tok-kw">from</span> flask <span class="tok-kw">import</span> Flask, Response
+<span class="tok-kw">from</span> majorsilence_reporting <span class="tok-kw">import</span> load_bundled_library
+<span class="tok-kw">from</span> majorsilence_reporting.report_native <span class="tok-kw">import</span> Report
+
+app = Flask(__name__)
+lib = load_bundled_library()  <span class="tok-cm"># 只加载一次,而不是每个请求加载</span>
+HERE = Path(__file__).resolve().parent
+
+@app.get(<span class="tok-str">"/sales.pdf"</span>)
+<span class="tok-kw">def</span> sales_pdf():
+    report = Report(lib, str(HERE / <span class="tok-str">"sales.rdl"</span>))  <span class="tok-cm"># 每个请求新建一个 Report</span>
+    report.set_connection_string(<span class="tok-str">f"Data Source={HERE / 'sales.db'}"</span>)
+    <span class="tok-kw">return</span> Response(report.export_to_memory(<span class="tok-str">"pdf"</span>), mimetype=<span class="tok-str">"application/pdf"</span>)</pre>
+  </div>
+
+  <hr class="docs-rule" id="pdf">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">创建 PDF 文档</h2>
+    <p class="docs-p"><code>majorsilence-pdf</code> 直接绘制页面。坐标以点(1/72 英寸)为单位,从页面左上角算起,<code>draw_text</code> 的 <code>y</code> 是文字基线。提供 <code>A3</code>、<code>A4</code>、<code>A5</code>、<code>LETTER</code>、<code>LEGAL</code> 和 <code>TABLOID</code> 页面尺寸。请使用 <code>with</code> 代码块以确保句柄被释放。</p>
+<pre><span class="tok-kw">from</span> majorsilence_pdf <span class="tok-kw">import</span> load_bundled_library, PdfDocument, PdfStyle, A4
+
+lib = load_bundled_library()  <span class="tok-cm"># 每个进程一次</span>
+
+<span class="tok-kw">with</span> PdfDocument(lib) <span class="tok-kw">as</span> doc:
+    doc.set_title(<span class="tok-str">"Hello"</span>)
+    doc.set_author(<span class="tok-str">"My App"</span>)
+
+    <span class="tok-kw">with</span> doc.add_page(*A4) <span class="tok-kw">as</span> page, PdfStyle(lib) <span class="tok-kw">as</span> heading, PdfStyle(lib) <span class="tok-kw">as</span> body:
+        heading.set_size(24).set_bold().set_color(26, 86, 160)
+        body.set_size(12)
+
+        page.draw_text(<span class="tok-str">"Hello, PDF!"</span>, 72, 80, heading)
+        page.draw_text(<span class="tok-str">"Created from Python."</span>, 72, 110, body)
+        page.draw_line(72, 125, 523, 125, r=200, g=200, b=200, width=1)
+        page.draw_rect(72, 145, 200, 60, fill_rgb=(240, 245, 252), stroke_rgb=(26, 86, 160))
+        page.draw_ellipse(300, 145, 60, 60, fill_rgb=(255, 200, 0))
+        page.draw_text(<span class="tok-str">"Project site"</span>, 72, 240, body)
+        page.add_link(72, 228, 70, 16, <span class="tok-str">"https://reporting.majorsilence.com"</span>)
+
+    doc.save(<span class="tok-str">"hello.pdf"</span>)          <span class="tok-cm"># 保存到文件</span>
+    data = doc.save_to_memory()    <span class="tok-cm"># 或者获取字节</span>
+    print(len(data), <span class="tok-str">"bytes"</span>)</pre>
+    <h3 class="docs-h3">跨多页的表格</h3>
+    <p class="docs-p">添加的第一行是表头。表格<strong>不会</strong>自动续到新页面:超出页面底边的行会丢失,因此需要自行分割数据行并重复表头。</p>
+<pre><span class="tok-kw">from</span> majorsilence_pdf <span class="tok-kw">import</span> load_bundled_library, PdfDocument, PdfTable, A4
+
+lib = load_bundled_library()
+rows = [(<span class="tok-str">f"Item {i}"</span>, str(i), <span class="tok-str">f"${i * 2.5:,.2f}"</span>) <span class="tok-kw">for</span> i <span class="tok-kw">in</span> range(1, 101)]
+ROWS_PER_PAGE = 30
+
+<span class="tok-kw">with</span> PdfDocument(lib) <span class="tok-kw">as</span> doc:
+    <span class="tok-kw">for</span> start <span class="tok-kw">in</span> range(0, len(rows), ROWS_PER_PAGE):
+        <span class="tok-kw">with</span> doc.add_page(*A4) <span class="tok-kw">as</span> page, PdfTable(lib, [250, 80, 120]) <span class="tok-kw">as</span> table:
+            table.set_header_bg(205, 221, 244)
+            table.set_alternate_bg(240, 245, 252)
+            table.set_border(200, 200, 200, 0.5)
+            table.set_cell_padding(5)
+
+            table.add_row(<span class="tok-str">"Product"</span>, <span class="tok-str">"Qty"</span>, <span class="tok-str">"Total"</span>)   <span class="tok-cm"># 第一行是表头</span>
+            <span class="tok-kw">for</span> row <span class="tok-kw">in</span> rows[start:start + ROWS_PER_PAGE]:
+                table.add_row(*row)
+
+            page.draw_table(table, 72, 72)
+    doc.save(<span class="tok-str">"table.pdf"</span>)</pre>
+    <h3 class="docs-h3">长文本自动换行</h3>
+    <p class="docs-p"><code>draw_textbox()</code> 在文本框内自动换行,并返回第一个放不下的字符的位置。</p>
+<pre><span class="tok-kw">from</span> majorsilence_pdf <span class="tok-kw">import</span> load_bundled_library, PdfDocument, PdfStyle, A4
+
+lib = load_bundled_library()
+text = <span class="tok-str">"A long paragraph of text. "</span> * 600
+
+<span class="tok-kw">with</span> PdfDocument(lib) <span class="tok-kw">as</span> doc, PdfStyle(lib) <span class="tok-kw">as</span> body:
+    body.set_size(11)
+    <span class="tok-kw">while</span> text:
+        <span class="tok-kw">with</span> doc.add_page(*A4) <span class="tok-kw">as</span> page:
+            used = page.draw_textbox(text, 72, 72, 451, 698, body)
+        <span class="tok-kw">if</span> used == 0:
+            <span class="tok-kw">raise</span> RuntimeError(<span class="tok-str">"the box is too small for the text"</span>)
+        text = text[used:]
+    doc.save(<span class="tok-str">"flow.pdf"</span>)</pre>
+    <h3 class="docs-h3" id="fonts-and-images">字体和图像</h3>
+    <p class="docs-p">Windows-1252 之外的字符需要嵌入 TrueType 字体。下面的路径是 Debian 和 Ubuntu 安装 DejaVu(<code>fonts-dejavu-core</code>)的位置;DejaVu 不含中文字形,绘制中文请换用包含中文字形的 <code>.ttf</code> 字体。<code>draw_image()</code> 接受 JPEG 数据或原始 RGB24 像素,不支持 PNG;不支持的数据不会报错。运行前请在脚本旁放置一个 <code>photo.jpg</code>。</p>
+<pre><span class="tok-kw">from</span> pathlib <span class="tok-kw">import</span> Path
+
+<span class="tok-kw">from</span> majorsilence_pdf <span class="tok-kw">import</span> load_bundled_library, PdfDocument, PdfStyle
+
+lib = load_bundled_library()
+FONT = <span class="tok-str">"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"</span>  <span class="tok-cm"># 任意随应用分发的 .ttf 字体</span>
+
+<span class="tok-kw">with</span> PdfDocument(lib) <span class="tok-kw">as</span> doc:
+    <span class="tok-kw">with</span> doc.add_page() <span class="tok-kw">as</span> page, PdfStyle(lib) <span class="tok-kw">as</span> unicode_style:
+        unicode_style.set_font_file(FONT).set_size(14)
+        page.draw_text(<span class="tok-str">"Ελληνικά, Кириллица"</span>, 72, 72, unicode_style)
+
+        <span class="tok-cm"># JPEG:传入文件字节和图像的像素尺寸</span>
+        jpeg = Path(<span class="tok-str">"photo.jpg"</span>).read_bytes()
+        page.draw_image(jpeg, 400, 300, 72, 100, 200, 150, is_jpeg=<span class="tok-kw">True</span>)
+
+        <span class="tok-cm"># 原始像素:宽 * 高 * 3 字节的 RGB</span>
+        red = bytes([200, 30, 30]) * (10 * 10)
+        page.draw_image(red, 10, 10, 72, 270, 50, 50)
+    doc.save(<span class="tok-str">"font_image.pdf"</span>)</pre>
+    <h3 class="docs-h3">合并与密码保护</h3>
+<pre><span class="tok-kw">from</span> majorsilence_pdf <span class="tok-kw">import</span> (
+    load_bundled_library, PdfDocument, PdfMerger,
+    PERM_PRINT, PERM_COPY_TEXT,
+)
+
+lib = load_bundled_library()
+
+<span class="tok-kw">def</span> one_page(message: str) -&gt; bytes:
+    <span class="tok-kw">with</span> PdfDocument(lib) <span class="tok-kw">as</span> doc:
+        <span class="tok-kw">with</span> doc.add_page() <span class="tok-kw">as</span> page:
+            page.draw_text(message, 72, 72)
+        <span class="tok-kw">return</span> doc.save_to_memory()
+
+<span class="tok-kw">with</span> PdfMerger(lib) <span class="tok-kw">as</span> merger:
+    merger.add_bytes(one_page(<span class="tok-str">"first"</span>))
+    merger.add_bytes(one_page(<span class="tok-str">"second"</span>))
+    merger.save(<span class="tok-str">"merged.pdf"</span>)
+
+<span class="tok-kw">with</span> PdfDocument(lib) <span class="tok-kw">as</span> doc:
+    doc.set_security(user_password=<span class="tok-str">"open-me"</span>, owner_password=<span class="tok-str">"change-me"</span>,
+                     permissions=PERM_PRINT | PERM_COPY_TEXT)  <span class="tok-cm"># AES-256</span>
+    <span class="tok-kw">with</span> doc.add_page() <span class="tok-kw">as</span> page:
+        page.draw_text(<span class="tok-str">"confidential"</span>, 72, 72)
+    doc.save(<span class="tok-str">"secure.pdf"</span>)</pre>
+    <h3 class="docs-h3">API 概览</h3>
+    <div class="table-scroll"><table class="api-table">
+      <thead><tr><th>对象</th><th>方法</th></tr></thead>
+      <tbody>
+        <tr><td><code>PdfDocument</code></td><td><code>set_title</code> <code>set_author</code> <code>set_subject</code> <code>set_creator</code> <code>set_security</code> <code>add_page</code> <code>save</code> <code>save_to_memory</code></td></tr>
+        <tr><td>页面画布</td><td><code>draw_text</code> <code>draw_textbox</code> <code>draw_line</code> <code>draw_rect</code> <code>draw_ellipse</code> <code>draw_image</code> <code>draw_table</code> <code>add_link</code></td></tr>
+        <tr><td><code>PdfStyle</code></td><td><code>set_font_family</code> <code>set_font_file</code> <code>set_size</code> <code>set_color</code> <code>set_bold</code> <code>set_italic</code> <code>set_alignment</code> <code>set_decoration</code></td></tr>
+        <tr><td><code>PdfTable</code></td><td><code>set_header_bg</code> <code>set_alternate_bg</code> <code>set_border</code> <code>set_cell_padding</code> <code>add_row</code></td></tr>
+        <tr><td><code>PdfMerger</code></td><td><code>add_bytes</code> <code>save</code> <code>save_to_memory</code></td></tr>
+      </tbody>
+    </table></div>
+  </div>
+
+  <hr class="docs-rule" id="errors">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">常见错误</h2>
+    <div class="table-scroll"><table class="api-table wrap">
+      <thead><tr><th>现象</th><th>原因与解决方法</th></tr></thead>
+      <tbody>
+        <tr><td><code>OSError: ... version 'GLIBC_2.43' not found</code></td><td>Linux 发行版比报表库要求的版本旧。请使用 Ubuntu 26.04(见上文 Docker)。</td></tr>
+        <tr><td>进程以 <code>Aborted (core dumped)</code> 终止</td><td>缺少 <code>libicu</code>。</td></tr>
+        <tr><td><code>DllNotFoundException: Unable to load shared library 'libSkiaSharp'</code></td><td>安装 <code>libfontconfig1</code>。</td></tr>
+        <tr><td><code>FileNotFoundError: No bundled native library found</code></td><td>软件包没有适用于此平台的库。见“自行提供库”。</td></tr>
+        <tr><td>库在 macOS 上加载失败</td><td>报表软件包 27.0.0a16 的已知问题。请自行提供库。</td></tr>
+        <tr><td><code>FileNotFoundException: Could not find file</code></td><td>报表路径错误。建议使用绝对路径。</td></tr>
+        <tr><td><code>SqliteException: ... no such table</code></td><td>数据库路径错误。检查工作目录中是否多出一个新的空 <code>.db</code> 文件。</td></tr>
+        <tr><td>表格为空且没有任何异常</td><td>检查连接字符串、<code>&lt;DataProvider&gt;</code> 以及数据集和字段名称。</td></tr>
+        <tr><td><code>AttributeError: 'int' object has no attribute 'encode'</code></td><td>参数值要以字符串传入:<code>str(value)</code>。</td></tr>
+        <tr><td>指定了其他格式却得到 PDF</td><td>格式名称不在上面的列表中。</td></tr>
+        <tr><td><code>Character ... cannot be rendered with the standard font</code></td><td>PDF 库:使用 <code>PdfStyle.set_font_file()</code>。</td></tr>
+        <tr><td><code>DirectoryNotFoundException</code></td><td>保存之前先创建输出文件夹。</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+
+  <hr class="docs-rule" id="links">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">源代码与链接</h2>
+    <div class="table-scroll"><table class="api-table">
+      <thead><tr><th>资源</th><th>链接</th></tr></thead>
+      <tbody>
+        <tr><td>报表的 Python 绑定</td><td><a href="https://github.com/majorsilence/reporting-python">majorsilence/reporting-python</a></td></tr>
+        <tr><td>PDF 的 Python 绑定</td><td><a href="https://github.com/majorsilence/pdf-python">majorsilence/pdf-python</a></td></tr>
+        <tr><td>PyPI</td><td><a href="https://pypi.org/project/majorsilence-reporting/27.0.0a16/">majorsilence-reporting</a> · <a href="https://pypi.org/project/majorsilence-pdf/27.0.0a16/">majorsilence-pdf</a></td></tr>
+        <tr><td>引擎与报表设计器</td><td><a href="https://github.com/majorsilence/Reporting">github.com/majorsilence/Reporting</a></td></tr>
+        <tr><td>发布版本下载</td><td><a href="https://github.com/majorsilence/Reporting/releases/tag/v27.0.0-alpha.16">27.0.0-alpha.16</a></td></tr>
+        <tr><td>报告问题</td><td><a href="https://github.com/majorsilence/reporting-python/issues">Issues (Reporting)</a> · <a href="https://github.com/majorsilence/pdf-python/issues">Issues (PDF)</a></td></tr>
+      </tbody>
+    </table></div>
   </div>
 </div>

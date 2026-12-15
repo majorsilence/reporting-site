@@ -2,7 +2,7 @@
 layout: default
 lang: fr
 title: "SDK Python"
-description: "Utilisez Majorsilence Reporting depuis Python — sous-processus, binaire AOT, ou FFI native ctypes."
+description: "Générez des rapports RDL et créez des fichiers PDF depuis Python avec Majorsilence Reporting et Majorsilence PDF 27.x : installation, prérequis, exemples et erreurs courantes."
 ---
 
 <style>
@@ -173,26 +173,33 @@ description: "Utilisez Majorsilence Reporting depuis Python — sous-processus, 
     color: var(--ink-soft);
     margin-bottom: 16px;
   }
+  .table-scroll { overflow-x: auto; }
+  .api-table.wrap td:first-child { white-space: normal; }
 </style>
 
 <div class="docs-wrap">
-  <a href="{{ '/fr/sdks/' | relative_url }}" class="docs-back">← SDK</a>
+  <a href="{{ '/fr/sdks/' | relative_url }}" class="docs-back">← SDKs</a>
 
   <div class="docs-eyebrow">SDK Python</div>
-  <h1 class="docs-title">majorsilence-reporting</h1>
-  <p class="docs-lead">Générez des rapports RDL en PDF, Excel, CSV et plus depuis Python — via sous-processus, un binaire AOT, ou une FFI ctypes en processus. Aucune dépendance runtime en dehors de la bibliothèque standard.</p>
+  <h1 class="docs-title">Rapports et PDF pour Python</h1>
+  <p class="docs-lead"><code>majorsilence-reporting</code> transforme des fichiers de rapport RDL en PDF, Excel, CSV, HTML et autres formats. <code>majorsilence-pdf</code> crée des documents PDF à partir de code. Ce sont des bibliothèques Python ordinaires qui s'exécutent dans votre processus.</p>
+
+  <div class="docs-note"><strong>Cette page documente la version 27.x, actuellement en préversion</strong> (<code>27.0.0a16</code>). Certains détails peuvent changer avant la version finale.</div>
 
   <div class="docs-toc">
     <div class="docs-toc-title">Sur cette page</div>
     <ol>
       <li><a href="#install">Installation</a></li>
-      <li><a href="#modes">Modes d'intégration</a></li>
-      <li><a href="#report">Report (sous-processus)</a></li>
-      <li><a href="#aot">ReportAot (binaire AOT)</a></li>
-      <li><a href="#native">report_native (FFI)</a></li>
-      <li><a href="#api">API principale</a></li>
-      <li><a href="#add-data">Jeux de données en mémoire</a></li>
-      <li><a href="#formats">Formats d'export</a></li>
+      <li><a href="#requirements">Prérequis</a></li>
+      <li><a href="#report">Générer un rapport</a></li>
+      <li><a href="#formats">Formats d'exportation</a></li>
+      <li><a href="#parameters">Paramètres</a></li>
+      <li><a href="#database">Connexions aux bases de données</a></li>
+      <li><a href="#data">Données issues du code Python</a></li>
+      <li><a href="#web">Applications web</a></li>
+      <li><a href="#pdf">Créer des documents PDF</a></li>
+      <li><a href="#errors">Erreurs courantes</a></li>
+      <li><a href="#links">Code source et liens</a></li>
     </ol>
   </div>
 
@@ -200,152 +207,443 @@ description: "Utilisez Majorsilence Reporting depuis Python — sous-processus, 
 
   <div class="docs-section">
     <h2 class="docs-h2">Installation</h2>
-    <p class="docs-p">Installez depuis PyPI (Python 3.10+ requis) :</p>
-    <pre><span class="tok-cm"># PyPI</span>
-pip install majorsilence-reporting
-
-<span class="tok-cm"># Ou en mode éditable depuis les sources</span>
-pip install -e .</pre>
-    <p class="docs-p">Aucune dépendance runtime — utilise uniquement la bibliothèque standard Python (<code>subprocess</code>, <code>ctypes</code>, <code>tempfile</code>).</p>
+    <p class="docs-p">Python 3.10 ou une version ultérieure est requis. Les deux paquets sont indépendants ; installez celui dont vous avez besoin, de préférence dans un environnement virtuel.</p>
+<pre>pip install majorsilence-reporting==27.0.0a16
+pip install majorsilence-pdf==27.0.0a16</pre>
+    <p class="docs-p">Fixez la version comme indiqué, ou ajoutez <code>--pre</code>. Sinon, <code>pip</code> installe l'ancienne branche 26.x, que cette page ne décrit pas.</p>
   </div>
 
-  <hr class="docs-rule" id="modes">
+  <hr class="docs-rule" id="requirements">
 
   <div class="docs-section">
-    <h2 class="docs-h2">Modes d'intégration</h2>
-    <p class="docs-p">Trois classes sont disponibles selon la manière dont vous déployez le moteur de reporting :</p>
-    <table class="api-table">
-      <thead><tr><th>Classe</th><th>Mécanisme</th><th>Prérequis</th></tr></thead>
+    <h2 class="docs-h2">Prérequis</h2>
+    <p class="docs-p">Les paquets sur PyPI contiennent une bibliothèque compilée pour les plateformes ci-dessous. Consultez ce tableau avant de choisir une cible de déploiement : le paquet de rapports <code>27.0.0a16</code> a des limites que <code>pip</code> ne détecte pas.</p>
+    <div class="table-scroll"><table class="api-table wrap">
+      <thead><tr><th>Plateforme</th><th>majorsilence-reporting</th><th>majorsilence-pdf</th></tr></thead>
       <tbody>
-        <tr><td>Report</td><td>Lance <code>dotnet RdlCmd.dll</code> comme processus enfant.</td><td>Runtime .NET installé sur le serveur.</td></tr>
-        <tr><td>ReportAot</td><td>Lance un binaire <code>RdlCmd</code> autonome compilé en AOT.</td><td>Binaire AOT déployé aux côtés de l'application. Aucun runtime .NET requis.</td></tr>
-        <tr><td>report_native.Report</td><td>Charge <code>librdlnative.so</code> en processus via <code>ctypes</code>.</td><td>Bibliothèque native + fichiers <code>.so</code> associés déployés. Appelez <code>load_library()</code> une fois au démarrage.</td></tr>
+        <tr><td>Linux x64</td><td>glibc 2.43 ou ultérieure (par exemple Ubuntu 26.04). S'installe sur les systèmes plus anciens mais ne se charge pas.</td><td>glibc 2.34 ou ultérieure (Ubuntu 22.04, Debian 12, RHEL 9)</td></tr>
+        <tr><td>Linux arm64</td><td>glibc 2.38 ou ultérieure (Ubuntu 24.04, Debian 13)</td><td>glibc 2.34 ou ultérieure</td></tr>
+        <tr><td>Windows x64</td><td>Incluse</td><td>Incluse</td></tr>
+        <tr><td>Windows arm64</td><td>Non incluse ; à fournir vous-même</td><td>Incluse</td></tr>
+        <tr><td>macOS arm64</td><td>La bibliothèque fournie ne fonctionne pas en 27.0.0a16 ; à fournir vous-même</td><td>macOS 12 ou ultérieur</td></tr>
+        <tr><td>macOS x86-64</td><td>Non incluse ; à fournir vous-même</td><td>macOS 12 ou ultérieur</td></tr>
+        <tr><td>Alpine / musl</td><td>Non pris en charge</td><td>Non incluse</td></tr>
       </tbody>
-    </table>
+    </table></div>
+    <h3 class="docs-h3">Bibliothèques système sous Linux</h3>
+    <p class="docs-p">Les deux bibliothèques nécessitent ICU (<code>libicu</code>). Celle des rapports nécessite aussi <code>libfontconfig1</code>. Les images de conteneurs et les serveurs minimaux n'ont souvent ni l'une ni l'autre. Le nom du paquet ICU contient un numéro de version : <code>libicu74</code> sur Ubuntu 24.04, <code>libicu76</code> sur Debian 13, <code>libicu78</code> sur Ubuntu 26.04.</p>
+<pre><span class="tok-cm"># Ubuntu 26.04</span>
+sudo apt-get install libfontconfig1 libicu78 fonts-liberation</pre>
+    <p class="docs-p">Sans ICU, le processus Python est <strong>interrompu</strong> : il n'y a aucune exception à intercepter. Si vous ne pouvez pas installer ICU, définissez cette variable avant le chargement de la bibliothèque :</p>
+<pre>export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1</pre>
+    <div class="docs-note">Avec ce réglage, la mise en forme régionale des dates, des nombres et des devises n'est pas disponible, et le pilote SQL Server ne fonctionne pas. Mieux vaut installer ICU.</div>
+    <h3 class="docs-h3">Polices</h3>
+    <p class="docs-p">Les rapports produisent des PDF au texte lisible même sur un système sans aucune police installée. Pour obtenir l'apparence voulue, installez les polices citées par vos rapports ; sous Debian et Ubuntu, <code>fonts-liberation</code> fournit des substituts aux métriques identiques à Arial, Times New Roman et Courier New. La bibliothèque PDF a sa propre règle : ses polices intégrées couvrent uniquement Windows-1252, les autres caractères exigent donc un fichier de police TrueType (voir <a href="#fonts-and-images">Polices et images</a>).</p>
+    <h3 class="docs-h3">Docker</h3>
+    <p class="docs-p">Cette image contient tout ce dont les deux paquets ont besoin sous Linux. Elle exécute l'exemple de rapport de cette page (<code>sales.rdl</code>, <code>create_db.py</code> et <code>render.py</code> dans le dossier de construction). Sur une machine arm64 ou avec une autre image de base, adaptez le nom du paquet ICU.</p>
+<pre>FROM ubuntu:26.04
+
+RUN apt-get update \
+ &amp;&amp; apt-get install -y --no-install-recommends \
+      python3 python3-venv libfontconfig1 libicu78 fonts-liberation \
+ &amp;&amp; rm -rf /var/lib/apt/lists/*
+
+RUN python3 -m venv /venv \
+ &amp;&amp; /venv/bin/pip install majorsilence-reporting==27.0.0a16 majorsilence-pdf==27.0.0a16
+
+WORKDIR /app
+COPY . .
+RUN /venv/bin/python create_db.py
+CMD ["/venv/bin/python", "render.py"]</pre>
+    <h3 class="docs-h3">Fournir la bibliothèque vous-même</h3>
+    <p class="docs-p">Lorsque le paquet de rapports ne contient pas de bibliothèque utilisable, téléchargez <code>majorsilence-reporting-rdlnative</code> pour votre plateforme depuis la <a href="https://github.com/majorsilence/Reporting/releases/tag/v27.0.0-alpha.16">version correspondante</a>, extrayez-la et chargez-la par son chemin au lieu d'appeler <code>load_bundled_library()</code>. L'archive macOS contient <code>osx-arm64</code> et <code>osx-x64</code> ; prenez celle qui correspond à votre Python. La méthode macOS n'a pas été testée pour cette page. <code>majorsilence_pdf.load_library()</code> fonctionne de la même façon avec une archive <code>pdfnative</code>.</p>
+<pre><span class="tok-kw">from</span> majorsilence_reporting <span class="tok-kw">import</span> load_library
+
+<span class="tok-cm"># Laissez les autres fichiers de l'archive dans le même dossier que la bibliothèque.</span>
+lib = load_library(
+    <span class="tok-str">"/opt/majorsilence-reporting-rdlnative/osx-arm64/publish/rdlnative.dylib"</span>
+)</pre>
   </div>
 
   <hr class="docs-rule" id="report">
 
   <div class="docs-section">
-    <h2 class="docs-h2">Report — sous-processus (dotnet)</h2>
-    <pre><span class="tok-kw">from</span> majorsilence_reporting <span class="tok-kw">import</span> Report
+    <h2 class="docs-h2">Générer un rapport</h2>
+    <p class="docs-p">Un rapport est décrit par un fichier RDL, que vous pouvez écrire à la main ou avec le concepteur de rapports. Les trois fichiers ci-dessous forment un exemple complet ; enregistrez-les dans un même dossier.</p>
+    <h3 class="docs-h3">Le rapport et ses données</h3>
+    <p class="docs-p"><code>sales.rdl</code> comporte deux paramètres, une requête de base de données et un tableau :</p>
+<pre>&lt;?xml version="1.0" encoding="utf-8"?&gt;
+&lt;Report xmlns="http://schemas.microsoft.com/sqlserver/reporting/2005/01/reportdefinition"&gt;
+  &lt;PageWidth&gt;8.5in&lt;/PageWidth&gt;
+  &lt;PageHeight&gt;11in&lt;/PageHeight&gt;
+  &lt;Width&gt;6in&lt;/Width&gt;
+  &lt;ReportParameters&gt;
+    &lt;ReportParameter Name="Title"&gt;
+      &lt;DataType&gt;String&lt;/DataType&gt;
+      &lt;DefaultValue&gt;&lt;Values&gt;&lt;Value&gt;Sales&lt;/Value&gt;&lt;/Values&gt;&lt;/DefaultValue&gt;
+    &lt;/ReportParameter&gt;
+    &lt;ReportParameter Name="MinAmount"&gt;
+      &lt;DataType&gt;Integer&lt;/DataType&gt;
+      &lt;DefaultValue&gt;&lt;Values&gt;&lt;Value&gt;0&lt;/Value&gt;&lt;/Values&gt;&lt;/DefaultValue&gt;
+    &lt;/ReportParameter&gt;
+  &lt;/ReportParameters&gt;
+  &lt;DataSources&gt;
+    &lt;DataSource Name="DS1"&gt;
+      &lt;ConnectionProperties&gt;
+        &lt;DataProvider&gt;Microsoft.Data.Sqlite&lt;/DataProvider&gt;
+        &lt;ConnectString&gt;Data Source=sales.db&lt;/ConnectString&gt;
+      &lt;/ConnectionProperties&gt;
+    &lt;/DataSource&gt;
+  &lt;/DataSources&gt;
+  &lt;DataSets&gt;
+    &lt;DataSet Name="Data"&gt;
+      &lt;Query&gt;
+        &lt;DataSourceName&gt;DS1&lt;/DataSourceName&gt;
+        &lt;CommandText&gt;SELECT product, amount FROM sales WHERE amount &gt;= @MinAmount ORDER BY product&lt;/CommandText&gt;
+        &lt;QueryParameters&gt;
+          &lt;QueryParameter Name="@MinAmount"&gt;&lt;Value&gt;=Parameters!MinAmount.Value&lt;/Value&gt;&lt;/QueryParameter&gt;
+        &lt;/QueryParameters&gt;
+      &lt;/Query&gt;
+      &lt;Fields&gt;
+        &lt;Field Name="product"&gt;&lt;DataField&gt;product&lt;/DataField&gt;&lt;/Field&gt;
+        &lt;Field Name="amount"&gt;&lt;DataField&gt;amount&lt;/DataField&gt;&lt;/Field&gt;
+      &lt;/Fields&gt;
+    &lt;/DataSet&gt;
+  &lt;/DataSets&gt;
+  &lt;Body&gt;
+    &lt;Height&gt;1in&lt;/Height&gt;
+    &lt;ReportItems&gt;
+      &lt;Textbox Name="Heading"&gt;
+        &lt;Value&gt;=Parameters!Title.Value&lt;/Value&gt;
+        &lt;Height&gt;0.4in&lt;/Height&gt;
+        &lt;Width&gt;6in&lt;/Width&gt;
+        &lt;Style&gt;&lt;FontSize&gt;18pt&lt;/FontSize&gt;&lt;FontWeight&gt;Bold&lt;/FontWeight&gt;&lt;/Style&gt;
+      &lt;/Textbox&gt;
+      &lt;Table Name="SalesTable"&gt;
+        &lt;Top&gt;0.5in&lt;/Top&gt;
+        &lt;DataSetName&gt;Data&lt;/DataSetName&gt;
+        &lt;TableColumns&gt;
+          &lt;TableColumn&gt;&lt;Width&gt;4in&lt;/Width&gt;&lt;/TableColumn&gt;
+          &lt;TableColumn&gt;&lt;Width&gt;2in&lt;/Width&gt;&lt;/TableColumn&gt;
+        &lt;/TableColumns&gt;
+        &lt;Header&gt;
+          &lt;TableRows&gt;&lt;TableRow&gt;&lt;Height&gt;0.25in&lt;/Height&gt;&lt;TableCells&gt;
+            &lt;TableCell&gt;&lt;ReportItems&gt;&lt;Textbox Name="H1"&gt;&lt;Value&gt;Product&lt;/Value&gt;&lt;Style&gt;&lt;FontWeight&gt;Bold&lt;/FontWeight&gt;&lt;/Style&gt;&lt;/Textbox&gt;&lt;/ReportItems&gt;&lt;/TableCell&gt;
+            &lt;TableCell&gt;&lt;ReportItems&gt;&lt;Textbox Name="H2"&gt;&lt;Value&gt;Amount&lt;/Value&gt;&lt;Style&gt;&lt;FontWeight&gt;Bold&lt;/FontWeight&gt;&lt;/Style&gt;&lt;/Textbox&gt;&lt;/ReportItems&gt;&lt;/TableCell&gt;
+          &lt;/TableCells&gt;&lt;/TableRow&gt;&lt;/TableRows&gt;
+        &lt;/Header&gt;
+        &lt;Details&gt;
+          &lt;TableRows&gt;&lt;TableRow&gt;&lt;Height&gt;0.25in&lt;/Height&gt;&lt;TableCells&gt;
+            &lt;TableCell&gt;&lt;ReportItems&gt;&lt;Textbox Name="Product"&gt;&lt;Value&gt;=Fields!product.Value&lt;/Value&gt;&lt;/Textbox&gt;&lt;/ReportItems&gt;&lt;/TableCell&gt;
+            &lt;TableCell&gt;&lt;ReportItems&gt;&lt;Textbox Name="Amount"&gt;&lt;Value&gt;=Fields!amount.Value&lt;/Value&gt;&lt;/Textbox&gt;&lt;/ReportItems&gt;&lt;/TableCell&gt;
+          &lt;/TableCells&gt;&lt;/TableRow&gt;&lt;/TableRows&gt;
+        &lt;/Details&gt;
+      &lt;/Table&gt;
+    &lt;/ReportItems&gt;
+  &lt;/Body&gt;
+&lt;/Report&gt;</pre>
+    <p class="docs-p"><code>create_db.py</code> crée la base SQLite lue par le rapport. Exécutez-le une fois.</p>
+<pre><span class="tok-kw">import</span> sqlite3
 
-rpt = Report(
-    report_path  = <span class="tok-str">'/path/to/report.rdl'</span>,
-    rdl_cmd_path = <span class="tok-str">'/path/to/RdlCmd.dll'</span>,
-)
-rpt.set_connection_string(<span class="tok-str">'Data Source=/path/to/data.db'</span>)
-rpt.set_parameter(<span class="tok-str">'StartDate'</span>, <span class="tok-str">'2026-01-01'</span>)
+db = sqlite3.connect(<span class="tok-str">"sales.db"</span>)
+db.execute(<span class="tok-str">"CREATE TABLE IF NOT EXISTS sales (product TEXT, amount INTEGER)"</span>)
+db.execute(<span class="tok-str">"DELETE FROM sales"</span>)
+db.executemany(<span class="tok-str">"INSERT INTO sales VALUES (?, ?)"</span>,
+               [(<span class="tok-str">"Chai"</span>, 1250), (<span class="tok-str">"Chang"</span>, 980), (<span class="tok-str">"Tofu"</span>, 560)])
+db.commit()
+db.close()</pre>
+    <h3 class="docs-h3">Exporter vers des fichiers et en mémoire</h3>
+    <p class="docs-p"><code>render.py</code> écrit un PDF et un fichier Excel, puis récupère le CSV sous forme d'octets :</p>
+<pre><span class="tok-kw">from</span> pathlib <span class="tok-kw">import</span> Path
 
-<span class="tok-cm"># Enregistrer dans un fichier</span>
-rpt.export(<span class="tok-str">'pdf'</span>, <span class="tok-str">'/tmp/output.pdf'</span>)
+<span class="tok-kw">from</span> majorsilence_reporting <span class="tok-kw">import</span> load_bundled_library
+<span class="tok-kw">from</span> majorsilence_reporting.report_native <span class="tok-kw">import</span> Report
 
-<span class="tok-cm"># Ou obtenir les octets en mémoire (par ex. pour une réponse Flask)</span>
-data = rpt.export_to_memory(<span class="tok-str">'pdf'</span>)
-<span class="tok-kw">return</span> Response(data, mimetype=<span class="tok-str">'application/pdf'</span>)</pre>
-  </div>
+lib = load_bundled_library()  <span class="tok-cm"># une fois par processus</span>
 
-  <hr class="docs-rule" id="aot">
+here = Path(__file__).resolve().parent
+report = Report(lib, str(here / <span class="tok-str">"sales.rdl"</span>))
+report.set_connection_string(<span class="tok-str">f"Data Source={here / 'sales.db'}"</span>)
+report.set_parameter(<span class="tok-str">"Title"</span>, <span class="tok-str">"Best sellers"</span>)
+report.set_parameter(<span class="tok-str">"MinAmount"</span>, <span class="tok-str">"900"</span>)
 
-  <div class="docs-section">
-    <h2 class="docs-h2">ReportAot — binaire AOT</h2>
-    <p class="docs-p">Même API que <code>Report</code>, mais pointe vers un binaire autonome plutôt qu'une DLL. Aucun runtime .NET requis sur le serveur.</p>
-    <pre><span class="tok-kw">from</span> majorsilence_reporting <span class="tok-kw">import</span> ReportAot
+report.export(<span class="tok-str">"pdf"</span>, str(here / <span class="tok-str">"sales.pdf"</span>))
+report.export(<span class="tok-str">"xlsx"</span>, str(here / <span class="tok-str">"sales.xlsx"</span>))
 
-rpt = ReportAot(
-    report_path  = <span class="tok-str">'/path/to/report.rdl'</span>,
-    rdl_cmd_path = <span class="tok-str">'/path/to/RdlCmd'</span>,   <span class="tok-cm"># binaire autonome, sans extension .dll</span>
-)
-rpt.set_connection_string(<span class="tok-str">'Data Source=/path/to/data.db'</span>)
-data = rpt.export_to_memory(<span class="tok-str">'xlsx'</span>)
-
-<span class="tok-cm"># ReportAot prend aussi en charge xlsx_table, tifb, et mht</span>
-data = rpt.export_to_memory(<span class="tok-str">'xlsx_table'</span>)</pre>
-  </div>
-
-  <hr class="docs-rule" id="native">
-
-  <div class="docs-section">
-    <h2 class="docs-h2">report_native — FFI en processus</h2>
-    <p class="docs-p">Le mode natif charge <code>librdlnative.so</code> directement dans le processus Python via <code>ctypes</code>. Aucun processus enfant n'est lancé, ce qui en fait l'option à la plus faible latence. Il permet aussi un vrai rendu en mémoire — les octets du rapport sont renvoyés directement depuis le tampon natif sans écrire de fichier temporaire.</p>
-    <pre><span class="tok-kw">from</span> majorsilence_reporting.report_native <span class="tok-kw">import</span> load_library, Report
-
-<span class="tok-cm"># À appeler une fois au démarrage du processus. Charge librdlnative.so et toutes les bibliothèques associées.</span>
-lib = load_library(<span class="tok-str">'/path/to/librdlnative.so'</span>)
-
-rpt = Report(lib, report_path=<span class="tok-str">'/path/to/report.rdl'</span>)
-rpt.set_connection_string(<span class="tok-str">'Data Source=/path/to/data.db'</span>)
-
-<span class="tok-cm"># Renvoie les octets directement depuis le tampon natif — aucun fichier temporaire écrit</span>
-data = rpt.export_to_memory(<span class="tok-str">'pdf'</span>)
-
-<span class="tok-cm"># À transmettre à Django / FastAPI / Flask comme réponse binaire</span>
-<span class="tok-kw">return</span> Response(data, media_type=<span class="tok-str">'application/pdf'</span>)</pre>
-
-    <div class="docs-note">
-      <code>load_library()</code> définit <code>RDLNATIVE_LIB_DIR</code> et précharge toutes les bibliothèques <code>.so</code> / <code>.dylib</code> associées avec <code>RTLD_GLOBAL</code> afin que le résolveur P/Invoke .NET les trouve correctement. Appelez-la une fois par processus avant de créer la moindre instance <code>Report</code>.
-    </div>
-  </div>
-
-  <hr class="docs-rule" id="api">
-
-  <div class="docs-section">
-    <h2 class="docs-h2">API principale</h2>
-    <p class="docs-p">Les trois classes partagent la même interface :</p>
-    <table class="api-table">
-      <thead><tr><th>Méthode</th><th>Description</th></tr></thead>
+csv_text = report.export_to_memory(<span class="tok-str">"csv"</span>).decode(<span class="tok-str">"utf-8-sig"</span>)
+print(csv_text)</pre>
+    <div class="table-scroll"><table class="api-table">
+      <thead><tr><th>Appel</th><th>Description</th></tr></thead>
       <tbody>
-        <tr><td>set_connection_string(cs)</td><td>Définit la chaîne de connexion à la base de données utilisée par le rapport. À appeler avant <code>export</code>.</td></tr>
-        <tr><td>set_parameter(name, value)</td><td>Définit un paramètre de rapport nommé. Les deux arguments sont des chaînes. Peut être appelée autant de fois que nécessaire.</td></tr>
-        <tr><td>export(format, path)</td><td>Génère le rapport et écrit la sortie vers <code>path</code> sur le disque.</td></tr>
-        <tr><td>export_to_memory(format)</td><td>Génère et renvoie la sortie sous forme de <code>bytes</code> (formats binaires) ou <code>str</code> (formats texte). Pour <code>report_native.Report</code>, renvoie toujours des <code>bytes</code>.</td></tr>
+        <tr><td><code>load_bundled_library()</code></td><td>Charge la bibliothèque fournie dans le paquet. À appeler une fois par processus.</td></tr>
+        <tr><td><code>load_library(path)</code></td><td>Charge une bibliothèque que vous fournissez.</td></tr>
+        <tr><td><code>Report(lib, rdl_path)</code></td><td>Un rapport. Importez-le depuis <code>majorsilence_reporting.report_native</code> ; <code>majorsilence_reporting.Report</code>, au premier niveau, est une autre classe non traitée ici.</td></tr>
+        <tr><td><code>set_parameter(name, value)</code></td><td>Définit un paramètre du rapport. <code>value</code> doit être une <code>str</code>.</td></tr>
+        <tr><td><code>set_connection_string(cs)</code></td><td>Remplace la chaîne de connexion enregistrée dans le rapport.</td></tr>
+        <tr><td><code>add_data(dataset, rows)</code></td><td>Utilise des lignes issues de votre code à la place de la requête du jeu de données.</td></tr>
+        <tr><td><code>export(format, path)</code></td><td>Génère un fichier.</td></tr>
+        <tr><td><code>export_to_memory(format)</code></td><td>Génère et renvoie des <code>bytes</code>, y compris pour les formats texte.</td></tr>
       </tbody>
-    </table>
-  </div>
-
-  <hr class="docs-rule" id="add-data">
-
-  <div class="docs-section">
-    <h2 class="docs-h2">Jeux de données en mémoire</h2>
-    <p class="docs-p"><code>report_native.Report</code> permet de fournir des données entièrement en mémoire via <code>add_data()</code> — aucune connexion à une base de données requise. Passez un nom de jeu de données et une liste de dictionnaires où chaque valeur est une chaîne.</p>
-    <pre><span class="tok-kw">from</span> majorsilence_reporting.report_native <span class="tok-kw">import</span> load_library, Report
-
-lib = load_library(<span class="tok-str">'/path/to/librdlnative.so'</span>)
-rpt = Report(lib, report_path=<span class="tok-str">'/path/to/report.rdl'</span>)
-
-rpt.add_data(<span class="tok-str">'SalesData'</span>, [
-    {<span class="tok-str">'Product'</span>: <span class="tok-str">'PDF Library Pro'</span>,  <span class="tok-str">'Revenue'</span>: <span class="tok-str">'1200.00'</span>, <span class="tok-str">'Units'</span>: <span class="tok-str">'3'</span>},
-    {<span class="tok-str">'Product'</span>: <span class="tok-str">'Report Designer'</span>,   <span class="tok-str">'Revenue'</span>: <span class="tok-str">'250.00'</span>,  <span class="tok-str">'Units'</span>: <span class="tok-str">'1'</span>},
-    {<span class="tok-str">'Product'</span>: <span class="tok-str">'Support (12 mo.)'</span>,  <span class="tok-str">'Revenue'</span>: <span class="tok-str">'500.00'</span>,  <span class="tok-str">'Units'</span>: <span class="tok-str">'1'</span>},
-])
-
-data = rpt.export_to_memory(<span class="tok-str">'pdf'</span>)</pre>
-    <div class="docs-note">
-      <code>add_data()</code> active automatiquement <code>SkipDatabaseSchemaValidation</code>. Le nom du jeu de données doit correspondre à un jeu de données défini dans le fichier <code>.rdl</code>. Toutes les valeurs de champs doivent être des chaînes — convertissez les nombres et les dates avant de les passer.
-    </div>
+    </table></div>
   </div>
 
   <hr class="docs-rule" id="formats">
 
   <div class="docs-section">
-    <h2 class="docs-h2">Formats d'export</h2>
-    <table class="api-table">
-      <thead><tr><th>Chaîne de format</th><th>Sortie</th><th>Disponible dans</th></tr></thead>
+    <h2 class="docs-h2">Formats d'exportation</h2>
+    <div class="table-scroll"><table class="api-table">
+      <thead><tr><th>Format</th><th>Sortie</th></tr></thead>
       <tbody>
-        <tr><td><code>pdf</code></td><td>PDF</td><td>Tous les modes</td></tr>
-        <tr><td><code>csv</code></td><td>Texte CSV</td><td>Tous les modes</td></tr>
-        <tr><td><code>xlsx</code></td><td>Classeur Excel</td><td>Tous les modes</td></tr>
-        <tr><td><code>xml</code></td><td>Données XML</td><td>Tous les modes</td></tr>
-        <tr><td><code>rtf</code></td><td>Rich Text Format</td><td>Tous les modes</td></tr>
-        <tr><td><code>tif</code></td><td>Image TIFF (couleur)</td><td>Tous les modes</td></tr>
-        <tr><td><code>html</code></td><td>HTML</td><td>Tous les modes</td></tr>
-        <tr><td><code>xlsx_table</code></td><td>Excel (style tableau)</td><td>ReportAot + natif uniquement</td></tr>
-        <tr><td><code>tifb</code></td><td>Image TIFF (noir &amp; blanc)</td><td>ReportAot + natif uniquement</td></tr>
-        <tr><td><code>mht</code></td><td>Archive web MHTML</td><td>ReportAot + natif uniquement</td></tr>
+        <tr><td><code>pdf</code></td><td>PDF</td></tr>
+        <tr><td><code>xlsx</code></td><td>Classeur Excel</td></tr>
+        <tr><td><code>xlsx_table</code></td><td>Classeur Excel, présentation en tableau</td></tr>
+        <tr><td><code>csv</code></td><td>Valeurs séparées par des virgules</td></tr>
+        <tr><td><code>html</code></td><td>HTML</td></tr>
+        <tr><td><code>mht</code></td><td>Archive web MHTML</td></tr>
+        <tr><td><code>xml</code></td><td>XML</td></tr>
+        <tr><td><code>rtf</code></td><td>Rich Text Format</td></tr>
+        <tr><td><code>tif</code></td><td>TIFF couleur (fichiers très volumineux)</td></tr>
+        <tr><td><code>tifb</code></td><td>TIFF noir et blanc</td></tr>
       </tbody>
-    </table>
-    <div class="docs-note">
-      Une chaîne de format non reconnue bascule silencieusement vers <code>pdf</code>. Toutes les méthodes sont synchrones — encapsulez-les dans <code>asyncio.get_event_loop().run_in_executor(None, ...)</code> si vous devez les appeler depuis du code asynchrone sans bloquer.
-    </div>
+    </table></div>
+    <div class="docs-note">Les noms de format sont sensibles à la casse. Toute autre chaîne, par exemple <code>PDF</code> ou <code>docx</code>, <strong>produit un PDF sans erreur</strong>. En TIFF couleur, l'exemple de 19 pages du dépôt pèse environ 200 Mo ; en <code>tifb</code>, environ 9 Mo.</div>
+  </div>
+
+  <hr class="docs-rule" id="parameters">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">Paramètres</h2>
+    <p class="docs-p">Passez toutes les valeurs sous forme de chaînes ; elles sont converties dans le type déclaré par le rapport, et une valeur non convertible provoque une <code>RuntimeError</code>. Les paramètres non définis prennent la valeur par défaut du rapport. Un nom que le rapport ne déclare pas est ignoré : vérifiez l'orthographe.</p>
+  </div>
+
+  <hr class="docs-rule" id="database">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">Connexions aux bases de données</h2>
+    <p class="docs-p"><code>set_connection_string()</code> remplace la chaîne de connexion du rapport. Elle ne change pas le type de base de données : celui-ci est fixé par l'élément <code>&lt;DataProvider&gt;</code> du fichier RDL. Ces quatre bases ont été testées :</p>
+    <div class="table-scroll"><table class="api-table wrap">
+      <thead><tr><th>Base de données</th><th>DataProvider dans le RDL</th><th>Exemple de chaîne de connexion</th></tr></thead>
+      <tbody>
+        <tr><td>SQLite</td><td><code>Microsoft.Data.Sqlite</code></td><td><code>Data Source=/srv/app/sales.db</code></td></tr>
+        <tr><td>PostgreSQL</td><td><code>PostgreSQL</code></td><td><code>Host=db;Port=5432;Database=shop;Username=app;Password=...</code></td></tr>
+        <tr><td>MySQL</td><td><code>MySQL.NET</code></td><td><code>Server=db;Port=3306;Database=shop;User ID=app;Password=...</code></td></tr>
+        <tr><td>SQL Server</td><td><code>Microsoft.Data.SqlClient</code></td><td><code>Server=db,1433;Database=shop;User ID=app;Password=...;TrustServerCertificate=True</code></td></tr>
+      </tbody>
+    </table></div>
+    <div class="docs-note"><strong>Vérifiez le résultat.</strong> Si la base est inaccessible, ou si le rapport nomme un fournisseur inconnu, le rapport peut être généré avec un tableau vide et sans exception. Utilisez un chemin absolu pour SQLite : un chemin relatif est résolu depuis le répertoire de travail courant, et un fichier absent est créé vide, ce qui provoque ensuite l'erreur <code>no such table</code>. Construisez les chaînes de connexion à partir de variables d'environnement ou d'un coffre de secrets, pas de saisies utilisateur.</div>
+  </div>
+
+  <hr class="docs-rule" id="data">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">Données issues du code Python</h2>
+    <p class="docs-p"><code>add_data()</code> fournit des lignes à un jeu de données, sans base de données. Le premier argument est le nom du jeu de données dans le fichier RDL (ici <code>Data</code>) et les clés du dictionnaire sont ses noms de champs.</p>
+<pre><span class="tok-kw">from</span> pathlib <span class="tok-kw">import</span> Path
+
+<span class="tok-kw">from</span> majorsilence_reporting <span class="tok-kw">import</span> load_bundled_library
+<span class="tok-kw">from</span> majorsilence_reporting.report_native <span class="tok-kw">import</span> Report
+
+lib = load_bundled_library()
+
+report = Report(lib, str(Path(__file__).resolve().parent / <span class="tok-str">"sales.rdl"</span>))
+report.set_parameter(<span class="tok-str">"Title"</span>, <span class="tok-str">"From Python"</span>)
+
+orders = [(<span class="tok-str">"Widget"</span>, 1250.00), (<span class="tok-str">"Gadget"</span>, 980.50)]
+report.add_data(<span class="tok-str">"Data"</span>, [
+    {<span class="tok-str">"product"</span>: name, <span class="tok-str">"amount"</span>: <span class="tok-str">f"{amount:.2f}"</span>} <span class="tok-kw">for</span> name, amount <span class="tok-kw">in</span> orders
+])
+
+pdf_bytes = report.export_to_memory(<span class="tok-str">"pdf"</span>)
+Path(<span class="tok-str">"from_code.pdf"</span>).write_bytes(pdf_bytes)
+print(report.export_to_memory(<span class="tok-str">"csv"</span>).decode(<span class="tok-str">"utf-8-sig"</span>))</pre>
+    <p class="docs-p">Les noms de jeu de données et de champs sont sensibles à la casse, et un nom erroné donne un tableau ou des cellules vides, pas une erreur. Les valeurs sont transmises sous forme de texte : mettez vous-même en forme les dates et les décimales. La clause <code>WHERE</code> et les paramètres de requête ne s'appliquent pas à ces lignes ; filtrez-les en Python. Une liste vide est ignorée et la requête du rapport s'exécute.</p>
+  </div>
+
+  <hr class="docs-rule" id="web">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">Applications web</h2>
+    <p class="docs-p">Chargez la bibliothèque une seule fois au démarrage de l'application et créez un nouveau <code>Report</code> pour chaque requête. Cette route Flask (<code>pip install flask</code>) renvoie un PDF sans écrire de fichier :</p>
+<pre><span class="tok-kw">from</span> pathlib <span class="tok-kw">import</span> Path
+
+<span class="tok-kw">from</span> flask <span class="tok-kw">import</span> Flask, Response
+<span class="tok-kw">from</span> majorsilence_reporting <span class="tok-kw">import</span> load_bundled_library
+<span class="tok-kw">from</span> majorsilence_reporting.report_native <span class="tok-kw">import</span> Report
+
+app = Flask(__name__)
+lib = load_bundled_library()  <span class="tok-cm"># charger une seule fois, pas à chaque requête</span>
+HERE = Path(__file__).resolve().parent
+
+@app.get(<span class="tok-str">"/sales.pdf"</span>)
+<span class="tok-kw">def</span> sales_pdf():
+    report = Report(lib, str(HERE / <span class="tok-str">"sales.rdl"</span>))  <span class="tok-cm"># un nouveau Report par requête</span>
+    report.set_connection_string(<span class="tok-str">f"Data Source={HERE / 'sales.db'}"</span>)
+    <span class="tok-kw">return</span> Response(report.export_to_memory(<span class="tok-str">"pdf"</span>), mimetype=<span class="tok-str">"application/pdf"</span>)</pre>
+  </div>
+
+  <hr class="docs-rule" id="pdf">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">Créer des documents PDF</h2>
+    <p class="docs-p"><code>majorsilence-pdf</code> dessine directement des pages. Les coordonnées sont exprimées en points (1/72 de pouce) depuis le coin supérieur gauche de la page, et le <code>y</code> de <code>draw_text</code> est la ligne de base du texte. Les formats <code>A3</code>, <code>A4</code>, <code>A5</code>, <code>LETTER</code>, <code>LEGAL</code> et <code>TABLOID</code> sont fournis. Utilisez des blocs <code>with</code> pour libérer les ressources.</p>
+<pre><span class="tok-kw">from</span> majorsilence_pdf <span class="tok-kw">import</span> load_bundled_library, PdfDocument, PdfStyle, A4
+
+lib = load_bundled_library()  <span class="tok-cm"># une fois par processus</span>
+
+<span class="tok-kw">with</span> PdfDocument(lib) <span class="tok-kw">as</span> doc:
+    doc.set_title(<span class="tok-str">"Hello"</span>)
+    doc.set_author(<span class="tok-str">"My App"</span>)
+
+    <span class="tok-kw">with</span> doc.add_page(*A4) <span class="tok-kw">as</span> page, PdfStyle(lib) <span class="tok-kw">as</span> heading, PdfStyle(lib) <span class="tok-kw">as</span> body:
+        heading.set_size(24).set_bold().set_color(26, 86, 160)
+        body.set_size(12)
+
+        page.draw_text(<span class="tok-str">"Hello, PDF!"</span>, 72, 80, heading)
+        page.draw_text(<span class="tok-str">"Created from Python."</span>, 72, 110, body)
+        page.draw_line(72, 125, 523, 125, r=200, g=200, b=200, width=1)
+        page.draw_rect(72, 145, 200, 60, fill_rgb=(240, 245, 252), stroke_rgb=(26, 86, 160))
+        page.draw_ellipse(300, 145, 60, 60, fill_rgb=(255, 200, 0))
+        page.draw_text(<span class="tok-str">"Project site"</span>, 72, 240, body)
+        page.add_link(72, 228, 70, 16, <span class="tok-str">"https://reporting.majorsilence.com"</span>)
+
+    doc.save(<span class="tok-str">"hello.pdf"</span>)          <span class="tok-cm"># dans un fichier</span>
+    data = doc.save_to_memory()    <span class="tok-cm"># ou en octets</span>
+    print(len(data), <span class="tok-str">"bytes"</span>)</pre>
+    <h3 class="docs-h3">Tableaux sur plusieurs pages</h3>
+    <p class="docs-p">La première ligne ajoutée sert d'en-tête. Un tableau ne se poursuit <strong>pas</strong> sur une nouvelle page : les lignes situées sous le bord inférieur sont perdues. Découpez donc les lignes vous-même et répétez l'en-tête.</p>
+<pre><span class="tok-kw">from</span> majorsilence_pdf <span class="tok-kw">import</span> load_bundled_library, PdfDocument, PdfTable, A4
+
+lib = load_bundled_library()
+rows = [(<span class="tok-str">f"Item {i}"</span>, str(i), <span class="tok-str">f"${i * 2.5:,.2f}"</span>) <span class="tok-kw">for</span> i <span class="tok-kw">in</span> range(1, 101)]
+ROWS_PER_PAGE = 30
+
+<span class="tok-kw">with</span> PdfDocument(lib) <span class="tok-kw">as</span> doc:
+    <span class="tok-kw">for</span> start <span class="tok-kw">in</span> range(0, len(rows), ROWS_PER_PAGE):
+        <span class="tok-kw">with</span> doc.add_page(*A4) <span class="tok-kw">as</span> page, PdfTable(lib, [250, 80, 120]) <span class="tok-kw">as</span> table:
+            table.set_header_bg(205, 221, 244)
+            table.set_alternate_bg(240, 245, 252)
+            table.set_border(200, 200, 200, 0.5)
+            table.set_cell_padding(5)
+
+            table.add_row(<span class="tok-str">"Product"</span>, <span class="tok-str">"Qty"</span>, <span class="tok-str">"Total"</span>)   <span class="tok-cm"># la première ligne est l'en-tête</span>
+            <span class="tok-kw">for</span> row <span class="tok-kw">in</span> rows[start:start + ROWS_PER_PAGE]:
+                table.add_row(*row)
+
+            page.draw_table(table, 72, 72)
+    doc.save(<span class="tok-str">"table.pdf"</span>)</pre>
+    <h3 class="docs-h3">Retour à la ligne automatique</h3>
+    <p class="docs-p"><code>draw_textbox()</code> dispose le texte dans un cadre et renvoie la position du premier caractère qui n'a pas tenu.</p>
+<pre><span class="tok-kw">from</span> majorsilence_pdf <span class="tok-kw">import</span> load_bundled_library, PdfDocument, PdfStyle, A4
+
+lib = load_bundled_library()
+text = <span class="tok-str">"A long paragraph of text. "</span> * 600
+
+<span class="tok-kw">with</span> PdfDocument(lib) <span class="tok-kw">as</span> doc, PdfStyle(lib) <span class="tok-kw">as</span> body:
+    body.set_size(11)
+    <span class="tok-kw">while</span> text:
+        <span class="tok-kw">with</span> doc.add_page(*A4) <span class="tok-kw">as</span> page:
+            used = page.draw_textbox(text, 72, 72, 451, 698, body)
+        <span class="tok-kw">if</span> used == 0:
+            <span class="tok-kw">raise</span> RuntimeError(<span class="tok-str">"the box is too small for the text"</span>)
+        text = text[used:]
+    doc.save(<span class="tok-str">"flow.pdf"</span>)</pre>
+    <h3 class="docs-h3" id="fonts-and-images">Polices et images</h3>
+    <p class="docs-p">Incorporez une police TrueType pour les caractères absents de Windows-1252. Le chemin ci-dessous est celui de DejaVu sous Debian et Ubuntu (<code>fonts-dejavu-core</code>). <code>draw_image()</code> accepte des données JPEG ou des pixels RGB24 bruts, pas le PNG ; des données non prises en charge ne sont pas signalées par une erreur. Placez un fichier <code>photo.jpg</code> à côté du script pour l'exécuter.</p>
+<pre><span class="tok-kw">from</span> pathlib <span class="tok-kw">import</span> Path
+
+<span class="tok-kw">from</span> majorsilence_pdf <span class="tok-kw">import</span> load_bundled_library, PdfDocument, PdfStyle
+
+lib = load_bundled_library()
+FONT = <span class="tok-str">"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"</span>  <span class="tok-cm"># tout fichier .ttf que vous livrez</span>
+
+<span class="tok-kw">with</span> PdfDocument(lib) <span class="tok-kw">as</span> doc:
+    <span class="tok-kw">with</span> doc.add_page() <span class="tok-kw">as</span> page, PdfStyle(lib) <span class="tok-kw">as</span> unicode_style:
+        unicode_style.set_font_file(FONT).set_size(14)
+        page.draw_text(<span class="tok-str">"Ελληνικά, Кириллица"</span>, 72, 72, unicode_style)
+
+        <span class="tok-cm"># JPEG : passez les octets du fichier et la taille en pixels</span>
+        jpeg = Path(<span class="tok-str">"photo.jpg"</span>).read_bytes()
+        page.draw_image(jpeg, 400, 300, 72, 100, 200, 150, is_jpeg=<span class="tok-kw">True</span>)
+
+        <span class="tok-cm"># Pixels bruts : largeur * hauteur * 3 octets RGB</span>
+        red = bytes([200, 30, 30]) * (10 * 10)
+        page.draw_image(red, 10, 10, 72, 270, 50, 50)
+    doc.save(<span class="tok-str">"font_image.pdf"</span>)</pre>
+    <h3 class="docs-h3">Fusion et protection par mot de passe</h3>
+<pre><span class="tok-kw">from</span> majorsilence_pdf <span class="tok-kw">import</span> (
+    load_bundled_library, PdfDocument, PdfMerger,
+    PERM_PRINT, PERM_COPY_TEXT,
+)
+
+lib = load_bundled_library()
+
+<span class="tok-kw">def</span> one_page(message: str) -&gt; bytes:
+    <span class="tok-kw">with</span> PdfDocument(lib) <span class="tok-kw">as</span> doc:
+        <span class="tok-kw">with</span> doc.add_page() <span class="tok-kw">as</span> page:
+            page.draw_text(message, 72, 72)
+        <span class="tok-kw">return</span> doc.save_to_memory()
+
+<span class="tok-kw">with</span> PdfMerger(lib) <span class="tok-kw">as</span> merger:
+    merger.add_bytes(one_page(<span class="tok-str">"first"</span>))
+    merger.add_bytes(one_page(<span class="tok-str">"second"</span>))
+    merger.save(<span class="tok-str">"merged.pdf"</span>)
+
+<span class="tok-kw">with</span> PdfDocument(lib) <span class="tok-kw">as</span> doc:
+    doc.set_security(user_password=<span class="tok-str">"open-me"</span>, owner_password=<span class="tok-str">"change-me"</span>,
+                     permissions=PERM_PRINT | PERM_COPY_TEXT)  <span class="tok-cm"># AES-256</span>
+    <span class="tok-kw">with</span> doc.add_page() <span class="tok-kw">as</span> page:
+        page.draw_text(<span class="tok-str">"confidential"</span>, 72, 72)
+    doc.save(<span class="tok-str">"secure.pdf"</span>)</pre>
+    <h3 class="docs-h3">Résumé de l'API</h3>
+    <div class="table-scroll"><table class="api-table">
+      <thead><tr><th>Objet</th><th>Méthodes</th></tr></thead>
+      <tbody>
+        <tr><td><code>PdfDocument</code></td><td><code>set_title</code> <code>set_author</code> <code>set_subject</code> <code>set_creator</code> <code>set_security</code> <code>add_page</code> <code>save</code> <code>save_to_memory</code></td></tr>
+        <tr><td>Canevas de page</td><td><code>draw_text</code> <code>draw_textbox</code> <code>draw_line</code> <code>draw_rect</code> <code>draw_ellipse</code> <code>draw_image</code> <code>draw_table</code> <code>add_link</code></td></tr>
+        <tr><td><code>PdfStyle</code></td><td><code>set_font_family</code> <code>set_font_file</code> <code>set_size</code> <code>set_color</code> <code>set_bold</code> <code>set_italic</code> <code>set_alignment</code> <code>set_decoration</code></td></tr>
+        <tr><td><code>PdfTable</code></td><td><code>set_header_bg</code> <code>set_alternate_bg</code> <code>set_border</code> <code>set_cell_padding</code> <code>add_row</code></td></tr>
+        <tr><td><code>PdfMerger</code></td><td><code>add_bytes</code> <code>save</code> <code>save_to_memory</code></td></tr>
+      </tbody>
+    </table></div>
+  </div>
+
+  <hr class="docs-rule" id="errors">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">Erreurs courantes</h2>
+    <div class="table-scroll"><table class="api-table wrap">
+      <thead><tr><th>Symptôme</th><th>Cause et solution</th></tr></thead>
+      <tbody>
+        <tr><td><code>OSError: ... version 'GLIBC_2.43' not found</code></td><td>La distribution Linux est plus ancienne que ce qu'exige la bibliothèque de rapports. Utilisez Ubuntu 26.04 (voir Docker plus haut).</td></tr>
+        <tr><td>Le processus s'arrête avec <code>Aborted (core dumped)</code></td><td><code>libicu</code> est absente.</td></tr>
+        <tr><td><code>DllNotFoundException: Unable to load shared library 'libSkiaSharp'</code></td><td>Installez <code>libfontconfig1</code>.</td></tr>
+        <tr><td><code>FileNotFoundError: No bundled native library found</code></td><td>Le paquet n'a pas de bibliothèque pour cette plateforme. Voir Fournir la bibliothèque vous-même.</td></tr>
+        <tr><td>La bibliothèque ne se charge pas sous macOS</td><td>Problème connu du paquet de rapports 27.0.0a16. Fournissez la bibliothèque vous-même.</td></tr>
+        <tr><td><code>FileNotFoundException: Could not find file</code></td><td>Le chemin du rapport est faux. Préférez les chemins absolus.</td></tr>
+        <tr><td><code>SqliteException: ... no such table</code></td><td>Mauvais chemin de base de données. Cherchez un nouveau fichier <code>.db</code> vide dans le répertoire de travail.</td></tr>
+        <tr><td>Le tableau est vide et aucune erreur n'est levée</td><td>Vérifiez la chaîne de connexion, <code>&lt;DataProvider&gt;</code> et les noms du jeu de données et des champs.</td></tr>
+        <tr><td><code>AttributeError: 'int' object has no attribute 'encode'</code></td><td>Passez les valeurs des paramètres sous forme de chaînes : <code>str(value)</code>.</td></tr>
+        <tr><td>Vous avez demandé un autre format et obtenu un PDF</td><td>Le nom du format ne figure pas dans la liste ci-dessus.</td></tr>
+        <tr><td><code>Character ... cannot be rendered with the standard font</code></td><td>Bibliothèque PDF : utilisez <code>PdfStyle.set_font_file()</code>.</td></tr>
+        <tr><td><code>DirectoryNotFoundException</code></td><td>Créez le dossier de sortie avant d'enregistrer.</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+
+  <hr class="docs-rule" id="links">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">Code source et liens</h2>
+    <div class="table-scroll"><table class="api-table">
+      <thead><tr><th>Ressource</th><th>Lien</th></tr></thead>
+      <tbody>
+        <tr><td>Liaisons Python pour les rapports</td><td><a href="https://github.com/majorsilence/reporting-python">majorsilence/reporting-python</a></td></tr>
+        <tr><td>Liaisons Python pour PDF</td><td><a href="https://github.com/majorsilence/pdf-python">majorsilence/pdf-python</a></td></tr>
+        <tr><td>PyPI</td><td><a href="https://pypi.org/project/majorsilence-reporting/27.0.0a16/">majorsilence-reporting</a> · <a href="https://pypi.org/project/majorsilence-pdf/27.0.0a16/">majorsilence-pdf</a></td></tr>
+        <tr><td>Moteur et concepteur de rapports</td><td><a href="https://github.com/majorsilence/Reporting">github.com/majorsilence/Reporting</a></td></tr>
+        <tr><td>Téléchargements de la version</td><td><a href="https://github.com/majorsilence/Reporting/releases/tag/v27.0.0-alpha.16">27.0.0-alpha.16</a></td></tr>
+        <tr><td>Signaler un problème</td><td><a href="https://github.com/majorsilence/reporting-python/issues">Issues (Reporting)</a> · <a href="https://github.com/majorsilence/pdf-python/issues">Issues (PDF)</a></td></tr>
+      </tbody>
+    </table></div>
   </div>
 </div>

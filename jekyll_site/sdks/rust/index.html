@@ -1,7 +1,7 @@
 ---
 layout: default
 title: "Rust SDK"
-description: "Use Majorsilence Reporting from Rust — in-process native FFI via libloading. No runtime required."
+description: "Majorsilence Reporting and PDF for Rust (27.x pre-release): install, native library downloads, report rendering, PDF creation and troubleshooting."
 ---
 
 <style>
@@ -172,193 +172,590 @@ description: "Use Majorsilence Reporting from Rust — in-process native FFI via
     color: var(--ink-soft);
     margin-bottom: 16px;
   }
+
+  .docs-wrap pre { overflow-x: auto; }
+  .err-table td:first-child { white-space: normal; width: 38%; }
 </style>
 
 <div class="docs-wrap">
   <a href="{{ '/sdks/' | relative_url }}" class="docs-back">← SDKs</a>
 
   <div class="docs-eyebrow">Rust SDK</div>
-  <h1 class="docs-title">majorsilence-reporting</h1>
-  <p class="docs-lead">Render RDL reports to PDF, Excel, CSV, and more from Rust — in-process native FFI via <code>libloading</code>. No .NET runtime. No subprocess. Thread-safe, <code>Arc</code>-backed library handle. One dependency.</p>
+  <h1 class="docs-title">Reporting and PDF for Rust</h1>
+  <p class="docs-lead">Render RDL reports to PDF, Excel, CSV and more, and create PDF files, from Rust. Both engines run in-process as native libraries.</p>
 
   <div class="docs-toc">
     <div class="docs-toc-title">On this page</div>
     <ol>
-      <li><a href="#install">Installation</a></li>
-      <li><a href="#quickstart">Quick start</a></li>
-      <li><a href="#loading">Loading the library</a></li>
-      <li><a href="#api">Core API</a></li>
-      <li><a href="#add-data">In-memory datasets</a></li>
-      <li><a href="#memory">Export to memory</a></li>
-      <li><a href="#errors">Error handling</a></li>
+      <li><a href="#requirements">Requirements</a></li>
+      <li><a href="#install">Install the crates</a></li>
+      <li><a href="#native">Download the native libraries</a></li>
+      <li><a href="#run">Run your program</a></li>
+      <li><a href="#report">Render a report</a></li>
       <li><a href="#formats">Export formats</a></li>
+      <li><a href="#parameters">Parameters</a></li>
+      <li><a href="#data">Data from your code</a></li>
+      <li><a href="#connection">Connection strings and databases</a></li>
+      <li><a href="#api">Report API and threads</a></li>
+      <li><a href="#pdf">Create PDF files</a></li>
+      <li><a href="#errors">Common errors</a></li>
+      <li><a href="#links">Source and links</a></li>
     </ol>
+  </div>
+
+  <div class="docs-section">
+    <div class="docs-note">This page documents the <b>27.x</b> line, which is currently <b>pre-release</b> (<code>v27.0.0-alpha.16</code>). APIs and downloads can change before the final release, and nothing here applies to earlier versions.</div>
+    <p class="docs-p">There are two crates. Each one loads a native library into your process and calls it directly.</p>
+    <table class="api-table">
+      <thead><tr><th>Crate</th><th>Native library</th><th>Use it to</th></tr></thead>
+      <tbody>
+        <tr><td><code>majorsilence-reporting</code></td><td><code>rdlnative</code></td><td>Render RDL reports to PDF, Excel, CSV, HTML and more</td></tr>
+        <tr><td><code>majorsilence-pdf</code></td><td><code>pdfnative</code></td><td>Create and merge PDF files from code</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <hr class="docs-rule" id="requirements">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">Requirements</h2>
+    <ul class="docs-p">
+      <li><b>Rust 1.71 or later</b> (edition 2021). The only dependency of each crate is <code>libloading</code> 0.8, which sets that minimum.</li>
+      <li><b>Linux</b> x64 or arm64 with glibc. Alpine and other musl systems are not supported. The minimum glibc version differs per download, see below.</li>
+      <li><b>macOS</b> 12 or later, Intel or Apple silicon.</li>
+      <li><b>Windows</b> x64 or arm64.</li>
+    </ul>
+    <table class="api-table">
+      <thead><tr><th>Linux library</th><th>Minimum glibc on x64</th><th>Minimum glibc on arm64</th></tr></thead>
+      <tbody>
+        <tr><td><code>rdlnative</code></td><td>2.43 (for example Ubuntu 26.04)</td><td>2.38</td></tr>
+        <tr><td><code>pdfnative</code></td><td>2.34</td><td>2.34</td></tr>
+      </tbody>
+    </table>
+    <div class="docs-note">On x64, the alpha.16 report library does <b>not</b> load on Ubuntu 24.04 (glibc 2.39) or any other system older than glibc 2.43. Run <code>ldd --version</code> to see what you have.</div>
+    <h3 class="docs-h3">Linux packages and fonts</h3>
+    <ul class="docs-p">
+      <li><b>ICU</b> (<code>libicu</code>): required by both libraries. Without it the process terminates with “Couldn't find a valid ICU package”.</li>
+      <li><b>fontconfig</b> (<code>libfontconfig1</code>) and fonts: required for report rendering. Install the fonts your reports name; <code>fonts-liberation</code> provides substitutes with the same metrics as Arial, Times New Roman and Courier New.</li>
+      <li><b>OpenSSL 3</b> (<code>libssl</code>): used for PDF encryption. It is already present on most distributions.</li>
+      <li>The PDF library needs no system fonts for its standard fonts (Helvetica, Times, Courier).</li>
+    </ul>
+    <pre><span class="tok-cm"># Ubuntu 26.04</span>
+sudo apt-get install libicu78 libfontconfig1 fonts-liberation</pre>
+    <p class="docs-p">The ICU package name carries a version number that differs between releases. In a minimal container where you cannot install it, setting <code>DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1</code> lets both libraries start without ICU, at the cost of culture-specific formatting.</p>
   </div>
 
   <hr class="docs-rule" id="install">
 
   <div class="docs-section">
-    <h2 class="docs-h2">Installation</h2>
-    <p class="docs-p">The crate is not yet published to crates.io. Add it as a path dependency:</p>
+    <h2 class="docs-h2">Install the crates</h2>
+    <p class="docs-p">Neither crate is published on crates.io. Depend on the Git tag, and keep both the tag and the downloaded libraries on the same version. Add only the crate you need.</p>
     <pre><span class="tok-cm"># Cargo.toml</span>
 [dependencies]
-majorsilence-reporting = { path = <span class="tok-str">"/path/to/reporting-rust"</span> }
-
-<span class="tok-cm"># Once published to crates.io:</span>
-<span class="tok-cm"># majorsilence-reporting = "1.0"</span></pre>
-    <p class="docs-p">The only runtime dependency is <code>libloading = "0.8"</code>. Rust edition 2021, minimum Rust 1.65.</p>
+majorsilence-reporting = { git = <span class="tok-str">"https://github.com/majorsilence/reporting-rust"</span>, tag = <span class="tok-str">"v27.0.0-alpha.16"</span> }
+majorsilence-pdf = { git = <span class="tok-str">"https://github.com/majorsilence/pdf-rust"</span>, tag = <span class="tok-str">"v27.0.0-alpha.16"</span> }</pre>
   </div>
 
-  <hr class="docs-rule" id="quickstart">
+  <hr class="docs-rule" id="native">
 
   <div class="docs-section">
-    <h2 class="docs-h2">Quick start</h2>
-    <pre><span class="tok-kw">use</span> majorsilence_reporting::RdlLibrary;
-
-<span class="tok-kw">fn</span> <span class="tok-ty">main</span>() -> Result&lt;(), Box&lt;<span class="tok-kw">dyn</span> std::error::Error&gt;&gt; {
-    <span class="tok-cm">// Load the native library once per process.</span>
-    <span class="tok-kw">let</span> lib = RdlLibrary::load(<span class="tok-str">"/path/to/rdlnative/librdlnative.so"</span>)?;
-
-    <span class="tok-cm">// Build a report configuration.</span>
-    <span class="tok-kw">let mut</span> rpt = lib.report(<span class="tok-str">"/path/to/report.rdl"</span>);
-    rpt.set_connection_string(<span class="tok-str">"Data Source=/path/to/northwindEF.db"</span>)
-       .set_parameter(<span class="tok-str">"Country"</span>, <span class="tok-str">"Germany"</span>);
-
-    <span class="tok-cm">// Export to a file.</span>
-    rpt.export(<span class="tok-str">"pdf"</span>, <span class="tok-str">"/tmp/output.pdf"</span>)?;
-
-    <span class="tok-cm">// Or export to memory — no temp file written.</span>
-    <span class="tok-kw">let</span> pdf_bytes: Vec&lt;u8&gt; = rpt.export_to_memory(<span class="tok-str">"pdf"</span>)?;
-    println!(<span class="tok-str">"Got {} bytes"</span>, pdf_bytes.len());
-
-    Ok(())
-}</pre>
-  </div>
-
-  <hr class="docs-rule" id="loading">
-
-  <div class="docs-section">
-    <h2 class="docs-h2">Loading the library</h2>
-    <p class="docs-p"><code>RdlLibrary::load</code> does all necessary setup: it sets <code>RDLNATIVE_LIB_DIR</code>, pre-loads sibling <code>.so</code> / <code>.dylib</code> files with <code>RTLD_GLOBAL</code> so the .NET P/Invoke resolver can find them, resolves all FFI symbols, and calls <code>rdl_init()</code>.</p>
-    <pre><span class="tok-kw">use</span> majorsilence_reporting::RdlLibrary;
-
-<span class="tok-cm">// Call once at process startup. RdlLibrary is Arc-backed — cheap to clone and Send + Sync.</span>
-<span class="tok-kw">let</span> lib = RdlLibrary::load(<span class="tok-str">"/path/to/librdlnative.so"</span>)?;
-
-<span class="tok-cm">// Clone it across threads (e.g. into Axum state or Actix Data)</span>
-<span class="tok-kw">let</span> lib2 = lib.clone();
-std::thread::spawn(<span class="tok-kw">move</span> || {
-    <span class="tok-kw">let mut</span> rpt = lib2.report(<span class="tok-str">"/path/to/report.rdl"</span>);
-    rpt.export(<span class="tok-str">"pdf"</span>, <span class="tok-str">"/tmp/thread.pdf"</span>).unwrap();
-});</pre>
-
-    <div class="docs-note">
-      <code>LD_LIBRARY_PATH</code> (Linux) or <code>DYLD_LIBRARY_PATH</code> (macOS) must include the native library directory before the process starts. <code>RdlLibrary::load</code> handles <code>RDLNATIVE_LIB_DIR</code> and sibling pre-loading, but cannot retroactively modify the dynamic linker search path for the current process.
-    </div>
-  </div>
-
-  <hr class="docs-rule" id="api">
-
-  <div class="docs-section">
-    <h2 class="docs-h2">Core API</h2>
-    <p class="docs-p">Builder methods return <code>&amp;mut Self</code> for chaining. A new native report handle is opened and closed for each call to <code>export</code> or <code>export_to_memory</code>, so a <code>Report</code> value can be reused across multiple renders.</p>
+    <h2 class="docs-h2">Download the native libraries</h2>
+    <p class="docs-p">The crates do not download anything. Get the libraries from the <a href="https://github.com/majorsilence/Reporting/releases/tag/v27.0.0-alpha.16">v27.0.0-alpha.16 release</a>.</p>
     <table class="api-table">
-      <thead><tr><th>Method</th><th>Description</th></tr></thead>
+      <thead><tr><th>Platform</th><th>Asset (after <code>27.0.0-alpha.16-majorsilence-</code>)</th><th>Folder inside the zip</th></tr></thead>
       <tbody>
-        <tr><td>RdlLibrary::load(path)</td><td>Load the native library and initialise the FFI symbol table. Returns <code>Result&lt;RdlLibrary, Error&gt;</code>. Call once per process.</td></tr>
-        <tr><td>lib.report(rdl_path)</td><td>Create a <code>Report</code> value bound to an <code>.rdl</code> file. Cheap — no native handle is opened yet.</td></tr>
-        <tr><td>rpt.set_connection_string(cs)</td><td>Set the database connection string. Returns <code>&amp;mut Self</code>.</td></tr>
-        <tr><td>rpt.set_parameter(name, value)</td><td>Set a named report parameter. Returns <code>&amp;mut Self</code>. Call as many times as needed.</td></tr>
-        <tr><td>rpt.add_data(name, rows)</td><td>Supply an in-memory dataset. <code>rows</code> is <code>Vec&lt;HashMap&lt;String, String&gt;&gt;</code>. Returns <code>&amp;mut Self</code>. See <a href="#add-data">In-memory datasets</a>.</td></tr>
-        <tr><td>rpt.export(format, path)</td><td>Render and write to a file path. Returns <code>Result&lt;(), Error&gt;</code>.</td></tr>
-        <tr><td>rpt.export_to_memory(format)</td><td>Render and return the bytes. Returns <code>Result&lt;Vec&lt;u8&gt;, Error&gt;</code>. No temp file is written.</td></tr>
+        <tr><td>Linux x64</td><td><code>reporting-rdlnative-linux-x64.zip</code><br><code>pdfnative-linux-x64.zip</code></td><td><code>linux-x64/publish/</code></td></tr>
+        <tr><td>Linux arm64</td><td><code>reporting-rdlnative-linux-arm64.zip</code><br><code>pdfnative-linux-arm64.zip</code></td><td><code>linux-arm64/publish/</code></td></tr>
+        <tr><td>macOS</td><td><code>reporting-rdlnative-osx.zip</code><br><code>pdfnative-osx.zip</code></td><td><code>osx-arm64/publish/</code><br><code>osx-x64/publish/</code></td></tr>
+        <tr><td>Windows x64</td><td><code>reporting-rdlnative-windows-x64.zip</code><br><code>pdfnative-windows-x64.zip</code></td><td><code>win-x64/publish/</code></td></tr>
+        <tr><td>Windows arm64</td><td><code>reporting-rdlnative-windows-arm64.zip</code><br><code>pdfnative-windows-arm64.zip</code></td><td><code>win-arm64/publish/</code></td></tr>
       </tbody>
     </table>
+    <p class="docs-p">The files you load are <code>rdlnative.so</code> / <code>.dylib</code> / <code>.dll</code> and <code>pdfnative.so</code> / <code>.dylib</code> / <code>.dll</code>, with no <code>lib</code> prefix. Keep every file in a <code>publish</code> folder together: the other files there are needed at run time.</p>
+    <pre><span class="tok-cm"># Report library (Linux x64)</span>
+curl -LO https://github.com/majorsilence/Reporting/releases/download/v27.0.0-alpha.16/27.0.0-alpha.16-majorsilence-reporting-rdlnative-linux-x64.zip
+unzip 27.0.0-alpha.16-majorsilence-reporting-rdlnative-linux-x64.zip -d native
+
+<span class="tok-cm"># PDF library (Linux x64)</span>
+curl -LO https://github.com/majorsilence/Reporting/releases/download/v27.0.0-alpha.16/27.0.0-alpha.16-majorsilence-pdfnative-linux-x64.zip
+unzip 27.0.0-alpha.16-majorsilence-pdfnative-linux-x64.zip -d native
+
+<span class="tok-cm"># Sample database used by the report examples</span>
+curl -LO https://github.com/majorsilence/Reporting/raw/v27.0.0-alpha.16/Examples/northwindEF.db</pre>
   </div>
 
-  <hr class="docs-rule" id="add-data">
+  <hr class="docs-rule" id="run">
 
   <div class="docs-section">
-    <h2 class="docs-h2">In-memory datasets</h2>
-    <p class="docs-p">Pass structured data directly to the report without a database. Each row is a <code>HashMap&lt;String, String&gt;</code> where keys are column names and values are string-encoded field values.</p>
-    <pre><span class="tok-kw">use</span> std::collections::HashMap;
-<span class="tok-kw">use</span> majorsilence_reporting::RdlLibrary;
+    <h2 class="docs-h2">Run your program</h2>
+    <p class="docs-p"><code>load</code> takes the full or relative path of the library file; it does not search for a bare file name. The examples read that path from <code>RDLNATIVE_LIB</code> and <code>PDFNATIVE_LIB</code>. Those two names are a convention of the examples, not something the crates read.</p>
+    <h3 class="docs-h3">Linux</h3>
+    <p class="docs-p">Use this command once you have saved the first example below.</p>
+    <pre>export RDL_DIR=<span class="tok-str">"$PWD/native/majorsilence-reporting-rdlnative/linux-x64/publish"</span>
+export RDLNATIVE_LIB=<span class="tok-str">"$RDL_DIR/rdlnative.so"</span>
+export PDFNATIVE_LIB=<span class="tok-str">"$PWD/native/majorsilence-pdfnative/linux-x64/publish/pdfnative.so"</span>
 
-<span class="tok-kw">let</span> lib = RdlLibrary::load(<span class="tok-str">"/path/to/librdlnative.so"</span>)?;
-<span class="tok-kw">let mut</span> rpt = lib.report(<span class="tok-str">"/path/to/report.rdl"</span>);
-
-<span class="tok-kw">let</span> rows: Vec&lt;HashMap&lt;String, String&gt;&gt; = <span class="tok-kw">vec</span>![
-    [(<span class="tok-str">"Product"</span>, <span class="tok-str">"PDF Library Pro"</span>), (<span class="tok-str">"Revenue"</span>, <span class="tok-str">"1200.00"</span>), (<span class="tok-str">"Units"</span>, <span class="tok-str">"3"</span>)]
-        .iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
-    [(<span class="tok-str">"Product"</span>, <span class="tok-str">"Report Designer"</span>),  (<span class="tok-str">"Revenue"</span>, <span class="tok-str">"250.00"</span>),  (<span class="tok-str">"Units"</span>, <span class="tok-str">"1"</span>)]
-        .iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
-];
-
-rpt.add_data(<span class="tok-str">"SalesData"</span>, rows);
-<span class="tok-kw">let</span> pdf = rpt.export_to_memory(<span class="tok-str">"pdf"</span>)?;</pre>
-
-    <div class="docs-note">
-      The dataset name must match a dataset defined in the <code>.rdl</code> file. All field values must be strings — convert numbers, dates, and booleans before inserting into the map. Multiple datasets can be supplied with multiple <code>add_data</code> calls.
-    </div>
+LD_LIBRARY_PATH=<span class="tok-str">"$RDL_DIR"</span> LD_PRELOAD=libm.so.6 cargo run --bin report</pre>
+    <div class="docs-note"><b>Set both <code>LD_LIBRARY_PATH</code> and <code>LD_PRELOAD</code> when you render reports.</b> With alpha.16, a Rust program that lacks them can fail to load the bundled SQLite library <b>without reporting an error</b>: the report renders, but its data regions are empty. Both must be set before the process starts (in a shell script, systemd unit or Dockerfile <code>ENV</code>); setting them from inside your program has no effect. The PDF crate needs neither.</div>
+    <h3 class="docs-h3">macOS and Windows</h3>
+    <p class="docs-p">The examples on this page were run on Linux x64 only. On macOS, set <code>DYLD_LIBRARY_PATH</code> to the report library's folder before starting the program. On Windows, add that folder to <code>PATH</code>, for example in PowerShell: <code>$env:PATH = "$rdlDir;$env:PATH"</code>. Then point <code>RDLNATIVE_LIB</code> at <code>rdlnative.dylib</code> or <code>rdlnative.dll</code>.</p>
   </div>
 
-  <hr class="docs-rule" id="memory">
+  <hr class="docs-rule" id="report">
 
   <div class="docs-section">
-    <h2 class="docs-h2">Export to memory</h2>
-    <p class="docs-p"><code>export_to_memory</code> calls the native <code>rdl_report_render_buffer</code> FFI function, which fills a native-allocated buffer and returns a pointer + length. The Rust wrapper copies the bytes into a <code>Vec&lt;u8&gt;</code> and calls <code>rdl_free</code>. No temp file is written at any point — useful for HTTP response bodies or pipeline integration.</p>
-    <pre><span class="tok-cm">// Axum handler example</span>
-<span class="tok-kw">async fn</span> report_handler(State(lib): State&lt;RdlLibrary&gt;) -> <span class="tok-kw">impl</span> IntoResponse {
-    <span class="tok-kw">let mut</span> rpt = lib.report(<span class="tok-str">"/reports/sales.rdl"</span>);
-    rpt.set_connection_string(<span class="tok-str">"Data Source=/data/northwindEF.db"</span>);
+    <h2 class="docs-h2">Render a report</h2>
+    <p class="docs-p">Save this report as <code>customers.rdl</code> in your project folder, next to <code>northwindEF.db</code>. It lists the customers of one country, and all the report examples use it.</p>
+    <pre>&lt;?xml version="1.0" encoding="UTF-8"?&gt;
+&lt;Report xmlns="http://schemas.microsoft.com/sqlserver/reporting/2005/01/reportdefinition"&gt;
+  &lt;PageWidth&gt;8.5in&lt;/PageWidth&gt;
+  &lt;PageHeight&gt;11in&lt;/PageHeight&gt;
+  &lt;LeftMargin&gt;.5in&lt;/LeftMargin&gt;
+  &lt;RightMargin&gt;.5in&lt;/RightMargin&gt;
+  &lt;TopMargin&gt;.5in&lt;/TopMargin&gt;
+  &lt;BottomMargin&gt;.5in&lt;/BottomMargin&gt;
+  &lt;Width&gt;7in&lt;/Width&gt;
+  &lt;ReportParameters&gt;
+    &lt;ReportParameter Name="Country"&gt;
+      &lt;DataType&gt;String&lt;/DataType&gt;
+      &lt;DefaultValue&gt;&lt;Values&gt;&lt;Value&gt;Germany&lt;/Value&gt;&lt;/Values&gt;&lt;/DefaultValue&gt;
+      &lt;Prompt&gt;Country&lt;/Prompt&gt;
+    &lt;/ReportParameter&gt;
+  &lt;/ReportParameters&gt;
+  &lt;DataSources&gt;
+    &lt;DataSource Name="DS1"&gt;
+      &lt;ConnectionProperties&gt;
+        &lt;DataProvider&gt;Microsoft.Data.Sqlite&lt;/DataProvider&gt;
+        &lt;ConnectString&gt;Data Source=northwindEF.db&lt;/ConnectString&gt;
+      &lt;/ConnectionProperties&gt;
+    &lt;/DataSource&gt;
+  &lt;/DataSources&gt;
+  &lt;DataSets&gt;
+    &lt;DataSet Name="Data"&gt;
+      &lt;Query&gt;
+        &lt;DataSourceName&gt;DS1&lt;/DataSourceName&gt;
+        &lt;CommandText&gt;SELECT CompanyName, City FROM Customers WHERE Country = @Country ORDER BY CompanyName&lt;/CommandText&gt;
+        &lt;QueryParameters&gt;
+          &lt;QueryParameter Name="@Country"&gt;&lt;Value&gt;=Parameters!Country.Value&lt;/Value&gt;&lt;/QueryParameter&gt;
+        &lt;/QueryParameters&gt;
+      &lt;/Query&gt;
+      &lt;Fields&gt;
+        &lt;Field Name="CompanyName"&gt;&lt;DataField&gt;CompanyName&lt;/DataField&gt;&lt;/Field&gt;
+        &lt;Field Name="City"&gt;&lt;DataField&gt;City&lt;/DataField&gt;&lt;/Field&gt;
+      &lt;/Fields&gt;
+    &lt;/DataSet&gt;
+  &lt;/DataSets&gt;
+  &lt;Body&gt;
+    &lt;Height&gt;1in&lt;/Height&gt;
+    &lt;ReportItems&gt;
+      &lt;Textbox Name="Title"&gt;
+        &lt;Width&gt;7in&lt;/Width&gt;
+        &lt;Height&gt;.35in&lt;/Height&gt;
+        &lt;Value&gt;="Customers in " &amp;amp; Parameters!Country.Value&lt;/Value&gt;
+        &lt;Style&gt;&lt;FontSize&gt;16pt&lt;/FontSize&gt;&lt;FontWeight&gt;Bold&lt;/FontWeight&gt;&lt;/Style&gt;
+      &lt;/Textbox&gt;
+      &lt;Table Name="CustomerTable"&gt;
+        &lt;Top&gt;.45in&lt;/Top&gt;
+        &lt;DataSetName&gt;Data&lt;/DataSetName&gt;
+        &lt;NoRows&gt;No customers found.&lt;/NoRows&gt;
+        &lt;TableColumns&gt;
+          &lt;TableColumn&gt;&lt;Width&gt;4in&lt;/Width&gt;&lt;/TableColumn&gt;
+          &lt;TableColumn&gt;&lt;Width&gt;3in&lt;/Width&gt;&lt;/TableColumn&gt;
+        &lt;/TableColumns&gt;
+        &lt;Header&gt;
+          &lt;TableRows&gt;
+            &lt;TableRow&gt;
+              &lt;Height&gt;.25in&lt;/Height&gt;
+              &lt;TableCells&gt;
+                &lt;TableCell&gt;&lt;ReportItems&gt;&lt;Textbox Name="HCompany"&gt;&lt;Value&gt;Company&lt;/Value&gt;&lt;Style&gt;&lt;FontWeight&gt;Bold&lt;/FontWeight&gt;&lt;/Style&gt;&lt;/Textbox&gt;&lt;/ReportItems&gt;&lt;/TableCell&gt;
+                &lt;TableCell&gt;&lt;ReportItems&gt;&lt;Textbox Name="HCity"&gt;&lt;Value&gt;City&lt;/Value&gt;&lt;Style&gt;&lt;FontWeight&gt;Bold&lt;/FontWeight&gt;&lt;/Style&gt;&lt;/Textbox&gt;&lt;/ReportItems&gt;&lt;/TableCell&gt;
+              &lt;/TableCells&gt;
+            &lt;/TableRow&gt;
+          &lt;/TableRows&gt;
+          &lt;RepeatOnNewPage&gt;true&lt;/RepeatOnNewPage&gt;
+        &lt;/Header&gt;
+        &lt;Details&gt;
+          &lt;TableRows&gt;
+            &lt;TableRow&gt;
+              &lt;Height&gt;.22in&lt;/Height&gt;
+              &lt;TableCells&gt;
+                &lt;TableCell&gt;&lt;ReportItems&gt;&lt;Textbox Name="CompanyName"&gt;&lt;Value&gt;=Fields!CompanyName.Value&lt;/Value&gt;&lt;/Textbox&gt;&lt;/ReportItems&gt;&lt;/TableCell&gt;
+                &lt;TableCell&gt;&lt;ReportItems&gt;&lt;Textbox Name="City"&gt;&lt;Value&gt;=Fields!City.Value&lt;/Value&gt;&lt;/Textbox&gt;&lt;/ReportItems&gt;&lt;/TableCell&gt;
+              &lt;/TableCells&gt;
+            &lt;/TableRow&gt;
+          &lt;/TableRows&gt;
+        &lt;/Details&gt;
+      &lt;/Table&gt;
+    &lt;/ReportItems&gt;
+  &lt;/Body&gt;
+&lt;/Report&gt;</pre>
+    <p class="docs-p">Save this as <code>src/bin/report.rs</code> and start it with the command shown above.</p>
+    <pre><span class="tok-kw">use</span> majorsilence_reporting::RdlLibrary;
 
-    <span class="tok-kw">match</span> rpt.export_to_memory(<span class="tok-str">"pdf"</span>) {
-        Ok(bytes) => (
-            StatusCode::OK,
-            [(<span class="tok-str">"content-type"</span>, <span class="tok-str">"application/pdf"</span>)],
-            bytes,
-        ).into_response(),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
-    }
+<span class="tok-kw">fn</span> <span class="tok-ty">main</span>() -&gt; Result&lt;(), Box&lt;<span class="tok-kw">dyn</span> std::error::Error&gt;&gt; {
+    <span class="tok-cm">// Path to the extracted library file. Load it once per process.</span>
+    <span class="tok-kw">let</span> lib = RdlLibrary::load(std::env::var(<span class="tok-str">"RDLNATIVE_LIB"</span>)?)?;
+
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> report = lib.report(<span class="tok-str">"customers.rdl"</span>);
+    report
+        .set_connection_string(<span class="tok-str">"Data Source=northwindEF.db"</span>)
+        .set_parameter(<span class="tok-str">"Country"</span>, <span class="tok-str">"France"</span>);
+
+    <span class="tok-cm">// Write a file</span>
+    report.export(<span class="tok-str">"pdf"</span>, <span class="tok-str">"customers.pdf"</span>)?;
+
+    <span class="tok-cm">// Or keep the result in memory</span>
+    <span class="tok-kw">let</span> pdf: Vec&lt;u8&gt; = report.export_to_memory(<span class="tok-str">"pdf"</span>)?;
+    println!(<span class="tok-str">"Rendered {} bytes"</span>, pdf.len());
+    Ok(())
 }</pre>
-  </div>
-
-  <hr class="docs-rule" id="errors">
-
-  <div class="docs-section">
-    <h2 class="docs-h2">Error handling</h2>
-    <p class="docs-p">All fallible operations return <code>Result&lt;T, majorsilence_reporting::Error&gt;</code>. <code>Error</code> implements <code>std::error::Error</code> and wraps the message returned by the native <code>rdl_last_error()</code> function.</p>
-    <pre><span class="tok-kw">match</span> rpt.export_to_memory(<span class="tok-str">"pdf"</span>) {
-    Ok(bytes) => { <span class="tok-cm">/* use bytes */</span> }
-    Err(e)    => eprintln!(<span class="tok-str">"render failed: {e}"</span>),
-}
-
-<span class="tok-cm">// Or propagate with ?</span>
-<span class="tok-kw">let</span> bytes = rpt.export_to_memory(<span class="tok-str">"pdf"</span>)?;</pre>
-    <div class="docs-note">
-      An unrecognised format string does not return an error — it silently falls back to <code>"pdf"</code>. To enumerate valid formats at compile time, use the public constant <code>majorsilence_reporting::VALID_FORMATS: &amp;[&amp;str]</code>.
-    </div>
+    <p class="docs-p">Relative paths, both the report path and the database path in the connection string, are resolved against the current working directory.</p>
   </div>
 
   <hr class="docs-rule" id="formats">
 
   <div class="docs-section">
     <h2 class="docs-h2">Export formats</h2>
-    <p class="docs-p">All ten formats are supported. Unlike the Python/PHP/Ruby subprocess modes, <em>all</em> formats are available in the Rust wrapper because it always uses the native FFI path.</p>
+    <p class="docs-p">The same calls take any of these format strings. The list is also available as <code>majorsilence_reporting::VALID_FORMATS</code>.</p>
     <table class="api-table">
-      <thead><tr><th>Format string</th><th>Output</th></tr></thead>
+      <thead><tr><th>Format</th><th>Output</th></tr></thead>
       <tbody>
-        <tr><td><code>pdf</code></td><td>PDF (also the fallback for any unrecognised string)</td></tr>
-        <tr><td><code>csv</code></td><td>Comma-separated values</td></tr>
+        <tr><td><code>pdf</code></td><td>PDF</td></tr>
         <tr><td><code>xlsx</code></td><td>Excel workbook</td></tr>
-        <tr><td><code>xlsx_table</code></td><td>Excel workbook (table style)</td></tr>
-        <tr><td><code>xml</code></td><td>XML data</td></tr>
-        <tr><td><code>rtf</code></td><td>Rich Text Format</td></tr>
-        <tr><td><code>tif</code></td><td>TIFF image (colour)</td></tr>
-        <tr><td><code>tifb</code></td><td>TIFF image (black &amp; white)</td></tr>
+        <tr><td><code>xlsx_table</code></td><td>Excel workbook, table data only</td></tr>
+        <tr><td><code>csv</code></td><td>CSV</td></tr>
         <tr><td><code>html</code></td><td>HTML</td></tr>
-        <tr><td><code>mht</code></td><td>MHTML web archive</td></tr>
+        <tr><td><code>mht</code></td><td>MHTML</td></tr>
+        <tr><td><code>xml</code></td><td>XML</td></tr>
+        <tr><td><code>rtf</code></td><td>Rich Text Format</td></tr>
+        <tr><td><code>tif</code></td><td>TIFF, colour</td></tr>
+        <tr><td><code>tifb</code></td><td>TIFF, black and white</td></tr>
       </tbody>
     </table>
+    <div class="docs-note">Any other string, including <code>docx</code>, <code>svg</code>, <code>pptx</code> or an upper-case <code>CSV</code>, <b>produces a PDF without an error</b>. Use the lower-case names above.</div>
+    <pre><span class="tok-kw">use</span> majorsilence_reporting::RdlLibrary;
+
+<span class="tok-kw">fn</span> <span class="tok-ty">main</span>() -&gt; Result&lt;(), Box&lt;<span class="tok-kw">dyn</span> std::error::Error&gt;&gt; {
+    <span class="tok-kw">let</span> lib = RdlLibrary::load(std::env::var(<span class="tok-str">"RDLNATIVE_LIB"</span>)?)?;
+
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> report = lib.report(<span class="tok-str">"customers.rdl"</span>);
+    report.set_connection_string(<span class="tok-str">"Data Source=northwindEF.db"</span>);
+
+    <span class="tok-kw">for</span> (format, path) <span class="tok-kw">in</span> [
+        (<span class="tok-str">"pdf"</span>, <span class="tok-str">"customers.pdf"</span>),
+        (<span class="tok-str">"xlsx"</span>, <span class="tok-str">"customers.xlsx"</span>),
+        (<span class="tok-str">"xlsx_table"</span>, <span class="tok-str">"customers-table.xlsx"</span>),
+        (<span class="tok-str">"csv"</span>, <span class="tok-str">"customers.csv"</span>),
+        (<span class="tok-str">"html"</span>, <span class="tok-str">"customers.html"</span>),
+        (<span class="tok-str">"mht"</span>, <span class="tok-str">"customers.mht"</span>),
+        (<span class="tok-str">"xml"</span>, <span class="tok-str">"customers.xml"</span>),
+        (<span class="tok-str">"rtf"</span>, <span class="tok-str">"customers.rtf"</span>),
+        (<span class="tok-str">"tif"</span>, <span class="tok-str">"customers.tif"</span>),
+        (<span class="tok-str">"tifb"</span>, <span class="tok-str">"customers-bw.tif"</span>),
+    ] {
+        report.export(format, path)?;
+        println!(<span class="tok-str">"Wrote {path}"</span>);
+    }
+    Ok(())
+}</pre>
+  </div>
+
+  <hr class="docs-rule" id="parameters">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">Parameters</h2>
+    <p class="docs-p"><code>set_parameter(name, value)</code> sets a <code>&lt;ReportParameter&gt;</code> declared by the report. Values are passed as strings. Setting the same name again replaces the value, parameters you leave out use the report's default, and names the report does not declare are ignored without an error. Calls can be chained, as in the first example.</p>
+  </div>
+
+  <hr class="docs-rule" id="data">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">Data from your code</h2>
+    <p class="docs-p"><code>add_data</code> supplies the rows of a dataset from memory, so the report's query is not run and no database is needed. Save as <code>src/bin/from_code.rs</code> and run with <code>--bin from_code</code>.</p>
+    <pre><span class="tok-kw">use</span> std::collections::HashMap;
+
+<span class="tok-kw">use</span> majorsilence_reporting::RdlLibrary;
+
+<span class="tok-kw">struct</span> Customer {
+    name: &amp;'<span class="tok-kw">static</span> str,
+    city: &amp;'<span class="tok-kw">static</span> str,
+}
+
+<span class="tok-kw">fn</span> <span class="tok-ty">main</span>() -&gt; Result&lt;(), Box&lt;<span class="tok-kw">dyn</span> std::error::Error&gt;&gt; {
+    <span class="tok-kw">let</span> lib = RdlLibrary::load(std::env::var(<span class="tok-str">"RDLNATIVE_LIB"</span>)?)?;
+
+    <span class="tok-kw">let</span> customers = [
+        Customer { name: <span class="tok-str">"Contoso"</span>, city: <span class="tok-str">"Halifax"</span> },
+        Customer { name: <span class="tok-str">"Fabrikam"</span>, city: <span class="tok-str">"Moncton"</span> },
+    ];
+
+    <span class="tok-cm">// One map per row. The keys are the &lt;Field Name="..."&gt; values in the RDL.</span>
+    <span class="tok-kw">let</span> rows: Vec&lt;HashMap&lt;String, String&gt;&gt; = customers
+        .iter()
+        .map(|c| {
+            HashMap::from([
+                (<span class="tok-str">"CompanyName"</span>.to_string(), c.name.to_string()),
+                (<span class="tok-str">"City"</span>.to_string(), c.city.to_string()),
+            ])
+        })
+        .collect();
+
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> report = lib.report(<span class="tok-str">"customers.rdl"</span>);
+    report
+        .set_parameter(<span class="tok-str">"Country"</span>, <span class="tok-str">"Canada"</span>) <span class="tok-cm">// still used by the report title</span>
+        .add_data(<span class="tok-str">"Data"</span>, rows); <span class="tok-cm">// "Data" is the &lt;DataSet Name="..."&gt;</span>
+
+    report.export(<span class="tok-str">"pdf"</span>, <span class="tok-str">"from-code.pdf"</span>)?;
+    report.export(<span class="tok-str">"csv"</span>, <span class="tok-str">"from-code.csv"</span>)?;
+    Ok(())
+}</pre>
+    <ul class="docs-p">
+      <li>All values are strings. Format numbers and dates yourself before inserting them.</li>
+      <li>Give every row the same keys: the columns are taken from the first row.</li>
+      <li>A dataset name that the report does not define is ignored, and an empty row list leaves the report's own query in place.</li>
+      <li>Call <code>add_data</code> once for each dataset.</li>
+    </ul>
+  </div>
+
+  <hr class="docs-rule" id="connection">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">Connection strings and databases</h2>
+    <p class="docs-p"><code>set_connection_string</code> replaces the <code>&lt;ConnectString&gt;</code> stored in the report. The database type still comes from the report's <code>&lt;DataProvider&gt;</code>, so the two must match. The native library includes these providers (only SQLite was run for this page):</p>
+    <pre>Data Source=/srv/data/northwindEF.db                                  Microsoft.Data.Sqlite
+Server=db.example.com;Database=Sales;User ID=report;Password=secret   Microsoft.Data.SqlClient
+Host=db.example.com;Database=sales;Username=report;Password=secret    PostgreSQL
+Server=db.example.com;Database=sales;User ID=report;Password=secret   MySQL.NET, MySqlConnector</pre>
+    <p class="docs-p">Other providers, such as <code>Json</code> or ODBC, are not available this way: the report renders with no data. Read secrets from your configuration or environment rather than storing them in the <code>.rdl</code> file.</p>
+  </div>
+
+  <hr class="docs-rule" id="api">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">Report API and threads</h2>
+    <table class="api-table">
+      <thead><tr><th>Call</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td><code>RdlLibrary::load(path)</code></td><td>Loads and initialises the library. Call once per process.</td></tr>
+        <tr><td><code>lib.report(rdl_path)</code></td><td>Creates a <code>Report</code>. The file is read at render time.</td></tr>
+        <tr><td><code>set_connection_string(cs)</code></td><td>Overrides the report's connection string.</td></tr>
+        <tr><td><code>set_parameter(name, value)</code></td><td>Sets a report parameter.</td></tr>
+        <tr><td><code>add_data(dataset, rows)</code></td><td>Supplies rows as <code>Vec&lt;HashMap&lt;String, String&gt;&gt;</code>.</td></tr>
+        <tr><td><code>export(format, path)</code></td><td>Renders to a file.</td></tr>
+        <tr><td><code>export_to_memory(format)</code></td><td>Renders to a <code>Vec&lt;u8&gt;</code>.</td></tr>
+      </tbody>
+    </table>
+    <p class="docs-p"><code>RdlLibrary</code> is <code>Clone</code>, <code>Send</code> and <code>Sync</code>. Load it before you start other threads (<code>load</code> sets an environment variable), then give each thread or request its own <code>Report</code>. Calls are blocking, so in async servers run them on a blocking thread pool. The native error message is shared by the whole process: when several renders fail at once, a message can belong to another one.</p>
+    <pre><span class="tok-kw">use</span> majorsilence_reporting::RdlLibrary;
+
+<span class="tok-kw">fn</span> <span class="tok-ty">main</span>() -&gt; Result&lt;(), Box&lt;<span class="tok-kw">dyn</span> std::error::Error&gt;&gt; {
+    <span class="tok-cm">// Load on the main thread, before starting others.</span>
+    <span class="tok-kw">let</span> lib = RdlLibrary::load(std::env::var(<span class="tok-str">"RDLNATIVE_LIB"</span>)?)?;
+
+    <span class="tok-kw">let</span> workers: Vec&lt;_&gt; = [<span class="tok-str">"France"</span>, <span class="tok-str">"Germany"</span>]
+        .into_iter()
+        .map(|country| {
+            <span class="tok-kw">let</span> lib = lib.clone(); <span class="tok-cm">// cheap: a reference-counted handle</span>
+            std::thread::spawn(<span class="tok-kw">move</span> || {
+                <span class="tok-kw">let</span> <span class="tok-kw">mut</span> report = lib.report(<span class="tok-str">"customers.rdl"</span>);
+                report.set_parameter(<span class="tok-str">"Country"</span>, country);
+                report.export(<span class="tok-str">"pdf"</span>, format!(<span class="tok-str">"{country}.pdf"</span>))
+            })
+        })
+        .collect();
+
+    <span class="tok-kw">for</span> worker <span class="tok-kw">in</span> workers {
+        worker.join().expect(<span class="tok-str">"worker panicked"</span>)?;
+    }
+    Ok(())
+}</pre>
+  </div>
+
+  <hr class="docs-rule" id="pdf">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">Create PDF files</h2>
+    <p class="docs-p"><code>majorsilence-pdf</code> builds documents page by page; it does not use <code>.rdl</code> files. Save each example under <code>src/bin/</code> with the name shown and run it with <code>cargo run --bin &lt;name&gt;</code>, with <code>PDFNATIVE_LIB</code> set.</p>
+    <h3 class="docs-h3">Text and lines (<code>hello_pdf.rs</code>)</h3>
+    <pre><span class="tok-kw">use</span> majorsilence_pdf::{PdfLibrary, PAGE_A4};
+
+<span class="tok-kw">fn</span> <span class="tok-ty">main</span>() -&gt; Result&lt;(), Box&lt;<span class="tok-kw">dyn</span> std::error::Error&gt;&gt; {
+    <span class="tok-cm">// Path to the extracted library file. Load it once per process.</span>
+    <span class="tok-kw">let</span> lib = PdfLibrary::load(std::env::var(<span class="tok-str">"PDFNATIVE_LIB"</span>)?)?;
+
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> doc = lib.document();
+    doc.set_title(<span class="tok-str">"Hello"</span>)?.set_author(<span class="tok-str">"Reports team"</span>)?;
+
+    <span class="tok-kw">let</span> heading = lib.style()?;
+    heading.set_size(24.0)?.set_bold(<span class="tok-kw">true</span>)?.set_color(26, 86, 160)?;
+
+    <span class="tok-cm">// Coordinates are in points (72 per inch), measured from the top-left corner.</span>
+    <span class="tok-kw">let</span> (width, height) = PAGE_A4;
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> page = doc.add_page(width, height)?;
+    page.draw_text(<span class="tok-str">"Hello from Rust"</span>, 72.0, 80.0, Some(&amp;heading))?;
+    page.draw_text(<span class="tok-str">"Default style: Helvetica 12 pt black."</span>, 72.0, 110.0, None)?;
+    page.draw_line(72.0, 125.0, width - 72.0, 125.0, 180, 180, 180, 0.5)?;
+    page.close()?;
+
+    doc.save(<span class="tok-str">"hello.pdf"</span>)?;
+    Ok(())
+}</pre>
+    <p class="docs-p">For <code>draw_text</code>, <code>y</code> is the baseline of the text. For tables, text boxes, shapes and images, <code>x</code> and <code>y</code> are the top-left corner.</p>
+    <h3 class="docs-h3">Tables, wrapped text, links and passwords (<code>invoice_pdf.rs</code>)</h3>
+    <pre><span class="tok-kw">use</span> majorsilence_pdf::{PdfLibrary, ALIGN_RIGHT, PAGE_A4, PERM_PRINT};
+
+<span class="tok-kw">fn</span> <span class="tok-ty">main</span>() -&gt; Result&lt;(), Box&lt;<span class="tok-kw">dyn</span> std::error::Error&gt;&gt; {
+    <span class="tok-kw">let</span> lib = PdfLibrary::load(std::env::var(<span class="tok-str">"PDFNATIVE_LIB"</span>)?)?;
+
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> doc = lib.document();
+    <span class="tok-kw">let</span> (width, height) = PAGE_A4;
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> page = doc.add_page(width, height)?;
+
+    <span class="tok-cm">// A table: column widths in points, then one row per add_row call.</span>
+    <span class="tok-kw">let</span> table = lib.table(&amp;[220.0, 60.0, 100.0])?;
+    table
+        .set_header_bg(220, 230, 245)?
+        .set_alternate_bg(247, 247, 247)?
+        .set_border(200, 200, 200, 0.5)?
+        .set_cell_padding(5.0)?;
+    table.add_row(&amp;[<span class="tok-str">"Item"</span>, <span class="tok-str">"Qty"</span>, <span class="tok-str">"Total"</span>])?;
+    table.add_row(&amp;[<span class="tok-str">"Report design"</span>, <span class="tok-str">"1"</span>, <span class="tok-str">"$250.00"</span>])?;
+    table.add_row(&amp;[<span class="tok-str">"Support"</span>, <span class="tok-str">"2"</span>, <span class="tok-str">"$360.00"</span>])?;
+    page.draw_table(&amp;table, 72.0, 72.0)?;
+
+    <span class="tok-cm">// Word-wrapped text in a box. The return value is the byte offset of the</span>
+    <span class="tok-cm">// first character that did not fit.</span>
+    <span class="tok-kw">let</span> notes = <span class="tok-str">"Payment is due within 30 days of the invoice date."</span>;
+    <span class="tok-kw">let</span> used = page.draw_textbox(notes, 72.0, 180.0, 300.0, 60.0, None, 1.2)?;
+    assert_eq!(used, notes.len(), <span class="tok-str">"text did not fit"</span>);
+
+    <span class="tok-kw">let</span> right = lib.style()?;
+    right.set_alignment(ALIGN_RIGHT)?.set_size(9.0)?;
+    page.draw_textbox(<span class="tok-str">"Page 1"</span>, 372.0, height - 50.0, 151.0, 14.0, Some(&amp;right), 1.2)?;
+
+    page.draw_text(<span class="tok-str">"majorsilence.com"</span>, 72.0, 260.0, None)?;
+    page.add_link(72.0, 248.0, 110.0, 16.0, <span class="tok-str">"https://majorsilence.com"</span>)?;
+    page.close()?;
+
+    <span class="tok-cm">// Encrypt with AES-256: user password, owner password, permissions, aes256.</span>
+    doc.set_security(<span class="tok-str">"open-me"</span>, Some(<span class="tok-str">"owner-secret"</span>), PERM_PRINT, <span class="tok-kw">true</span>)?;
+
+    <span class="tok-cm">// Bytes instead of a file, for example as an HTTP response body.</span>
+    <span class="tok-kw">let</span> bytes: Vec&lt;u8&gt; = doc.save_to_memory()?;
+    std::fs::write(<span class="tok-str">"invoice.pdf"</span>, bytes)?;
+    Ok(())
+}</pre>
+    <h3 class="docs-h3">Shapes, images and text styles (<code>shapes_pdf.rs</code>)</h3>
+    <pre><span class="tok-kw">use</span> majorsilence_pdf::{PdfLibrary, DECOR_UNDERLINE, PAGE_LETTER};
+
+<span class="tok-kw">fn</span> <span class="tok-ty">main</span>() -&gt; Result&lt;(), Box&lt;<span class="tok-kw">dyn</span> std::error::Error&gt;&gt; {
+    <span class="tok-kw">let</span> lib = PdfLibrary::load(std::env::var(<span class="tok-str">"PDFNATIVE_LIB"</span>)?)?;
+
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> doc = lib.document();
+    <span class="tok-kw">let</span> page = doc.add_page(PAGE_LETTER.0, PAGE_LETTER.1)?;
+
+    <span class="tok-cm">// x, y, width, height, fill, stroke, stroke width</span>
+    page.draw_rect(72.0, 72.0, 200.0, 80.0, Some((235, 240, 250)), Some((26, 86, 160)), 1.0)?;
+    page.draw_ellipse(300.0, 72.0, 80.0, 80.0, Some((250, 220, 150)), None, 0.0)?;
+
+    <span class="tok-cm">// Raw RGB24 pixels (width * height * 3 bytes). For a JPEG, pass the file</span>
+    <span class="tok-cm">// bytes, the image's pixel size and `true`.</span>
+    <span class="tok-kw">let</span> pixels: [u8; 12] = [255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0];
+    page.draw_image(&amp;pixels, 2, 2, <span class="tok-kw">false</span>, 72.0, 180.0, 40.0, 40.0)?;
+
+    <span class="tok-kw">let</span> style = lib.style()?;
+    style
+        .set_font_family(<span class="tok-str">"Times-Roman"</span>)?
+        .set_italic(<span class="tok-kw">true</span>)?
+        .set_decoration(DECOR_UNDERLINE)?;
+    page.draw_text(<span class="tok-str">"Times, italic, underlined"</span>, 72.0, 260.0, Some(&amp;style))?;
+
+    drop(page);
+    doc.save(<span class="tok-str">"shapes.pdf"</span>)?;
+    Ok(())
+}</pre>
+    <h3 class="docs-h3">Text outside Windows-1252 (<code>font_pdf.rs</code>)</h3>
+    <p class="docs-p">The built-in fonts cover only the Windows-1252 character set. For anything else, embed a font file. The path below comes with the <code>fonts-dejavu-core</code> package on Ubuntu.</p>
+    <pre><span class="tok-kw">use</span> majorsilence_pdf::{PdfLibrary, PAGE_A4};
+
+<span class="tok-kw">fn</span> <span class="tok-ty">main</span>() -&gt; Result&lt;(), Box&lt;<span class="tok-kw">dyn</span> std::error::Error&gt;&gt; {
+    <span class="tok-kw">let</span> lib = PdfLibrary::load(std::env::var(<span class="tok-str">"PDFNATIVE_LIB"</span>)?)?;
+
+    <span class="tok-kw">let</span> style = lib.style()?;
+    <span class="tok-cm">// A TrueType/OpenType file that has the glyphs you need. It is embedded.</span>
+    style
+        .set_font_file(<span class="tok-str">"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"</span>)?
+        .set_size(14.0)?;
+
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> doc = lib.document();
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> page = doc.add_page(PAGE_A4.0, PAGE_A4.1)?;
+    page.draw_text(<span class="tok-str">"Zażółć gęślą jaźń · Ελληνικά · Привет"</span>, 72.0, 80.0, Some(&amp;style))?;
+    page.close()?;
+    doc.save(<span class="tok-str">"unicode.pdf"</span>)?;
+    Ok(())
+}</pre>
+    <h3 class="docs-h3">Merge PDF files (<code>merge_pdf.rs</code>)</h3>
+    <p class="docs-p">This joins the output of the text example and the report example, so run those two first. Both crates can be loaded in the same program.</p>
+    <pre><span class="tok-kw">use</span> majorsilence_pdf::PdfLibrary;
+
+<span class="tok-kw">fn</span> <span class="tok-ty">main</span>() -&gt; Result&lt;(), Box&lt;<span class="tok-kw">dyn</span> std::error::Error&gt;&gt; {
+    <span class="tok-kw">let</span> lib = PdfLibrary::load(std::env::var(<span class="tok-str">"PDFNATIVE_LIB"</span>)?)?;
+
+    <span class="tok-kw">let</span> merger = lib.merger()?;
+    merger.add_bytes(&amp;std::fs::read(<span class="tok-str">"hello.pdf"</span>)?)?;
+    merger.add_bytes(&amp;std::fs::read(<span class="tok-str">"customers.pdf"</span>)?)?;
+    merger.save(<span class="tok-str">"merged.pdf"</span>)?;
+    Ok(())
+}</pre>
+    <h3 class="docs-h3">PDF API</h3>
+    <table class="api-table">
+      <thead><tr><th>Type</th><th>Methods</th></tr></thead>
+      <tbody>
+        <tr><td><code>PdfLibrary</code></td><td><code>load</code>, <code>document</code>, <code>style</code>, <code>table</code>, <code>merger</code></td></tr>
+        <tr><td><code>PdfDocument</code></td><td><code>set_title</code>, <code>set_author</code>, <code>set_subject</code>, <code>set_creator</code>, <code>set_security</code>, <code>add_page</code>, <code>save</code>, <code>save_to_memory</code>, <code>close</code></td></tr>
+        <tr><td><code>PdfCanvas</code></td><td><code>draw_text</code>, <code>draw_textbox</code>, <code>draw_line</code>, <code>draw_rect</code>, <code>draw_ellipse</code>, <code>draw_image</code>, <code>draw_table</code>, <code>add_link</code>, <code>close</code></td></tr>
+        <tr><td><code>PdfStyle</code></td><td><code>set_font_family</code>, <code>set_font_file</code>, <code>set_size</code>, <code>set_color</code>, <code>set_bold</code>, <code>set_italic</code>, <code>set_alignment</code>, <code>set_decoration</code></td></tr>
+        <tr><td><code>PdfTable</code></td><td><code>set_header_bg</code>, <code>set_alternate_bg</code>, <code>set_border</code>, <code>set_cell_padding</code>, <code>add_row</code></td></tr>
+        <tr><td><code>PdfMerger</code></td><td><code>add_bytes</code>, <code>save</code>, <code>save_to_memory</code></td></tr>
+        <tr><td>Constants</td><td><code>PAGE_A3</code>, <code>PAGE_A4</code>, <code>PAGE_A5</code>, <code>PAGE_LETTER</code>, <code>PAGE_LEGAL</code>, <code>PAGE_TABLOID</code>, <code>ALIGN_*</code>, <code>DECOR_*</code>, <code>PERM_*</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <hr class="docs-rule" id="errors">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">Common errors</h2>
+    <p class="docs-p">Both crates return <code>Result</code> with their own <code>Error</code> type, which implements <code>std::error::Error</code>. The message carries the text from the native library.</p>
+    <table class="api-table err-table">
+      <thead><tr><th>Symptom</th><th>Cause and fix</th></tr></thead>
+      <tbody>
+        <tr><td><code>cannot resolve library path</code></td><td>The path given to <code>load</code> does not exist. Pass the path of the file, not a bare name.</td></tr>
+        <tr><td><code>version 'GLIBC_2.43' not found</code></td><td>The Linux system is older than the library needs. See the requirements table.</td></tr>
+        <tr><td><code>Couldn't find a valid ICU package</code></td><td>Install <code>libicu</code>. This stops the process; it is not a Rust <code>Error</code>.</td></tr>
+        <tr><td><code>DllNotFoundException</code> … <code>libfontconfig.so.1</code></td><td>Install <code>libfontconfig1</code>.</td></tr>
+        <tr><td>Report renders, but has no data and no error</td><td>On Linux, check <code>LD_LIBRARY_PATH</code> and <code>LD_PRELOAD</code> (see “Run your program”). Also check that the database folder exists and that the report uses a supported <code>&lt;DataProvider&gt;</code>.</td></tr>
+        <tr><td><code>SqliteException</code> … <code>no such table</code></td><td>Wrong database file. SQLite creates an empty one when the file name does not exist.</td></tr>
+        <tr><td><code>FileNotFoundException</code></td><td>The <code>.rdl</code> path is wrong for the current working directory.</td></tr>
+        <tr><td><code>ParserException</code></td><td>The report is not valid XML or RDL.</td></tr>
+        <tr><td><code>Field 'X' not found</code> printed in the output</td><td>An expression names a field that the dataset does not declare.</td></tr>
+        <tr><td>A PDF when you asked for another format</td><td>Unknown format string. See “Export formats”.</td></tr>
+        <tr><td><code>cannot be rendered with the standard font</code></td><td>Use <code>set_font_file</code> with a font that has the characters.</td></tr>
+        <tr><td><code>Font file not found</code></td><td>Check the path given to <code>set_font_file</code>. The error appears when text is drawn, not when the path is set.</td></tr>
+        <tr><td><code>missing symbol</code></td><td>The crate tag and the native library are from different releases.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <hr class="docs-rule" id="links">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">Source and links</h2>
+    <ul class="docs-p">
+      <li><a href="https://github.com/majorsilence/reporting-rust">majorsilence/reporting-rust</a></li>
+      <li><a href="https://github.com/majorsilence/pdf-rust">majorsilence/pdf-rust</a></li>
+      <li><a href="https://github.com/majorsilence/Reporting">majorsilence/Reporting</a></li>
+      <li><a href="https://github.com/majorsilence/Reporting/releases/tag/v27.0.0-alpha.16">v27.0.0-alpha.16</a></li>
+    </ul>
   </div>
 </div>

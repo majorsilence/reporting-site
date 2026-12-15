@@ -2,7 +2,7 @@
 layout: default
 lang: zh
 title: "PHP SDK"
-description: "从 PHP 使用 Majorsilence Reporting —— 子进程、AOT 二进制文件,或原生 PHP FFI 模式。"
+description: "使用 PHP FFI，从 PHP 通过 Majorsilence Reporting 和 Majorsilence PDF 27.x（预发布版）生成 RDL 报表并创建 PDF 文档。"
 ---
 
 <style>
@@ -173,26 +173,34 @@ description: "从 PHP 使用 Majorsilence Reporting —— 子进程、AOT 二�
     color: var(--ink-soft);
     margin-bottom: 16px;
   }
+  .err-table td:first-child { white-space: normal; }
+  .api-table pre { margin: 0; }
 </style>
 
 <div class="docs-wrap">
   <a href="{{ '/zh/sdks/' | relative_url }}" class="docs-back">← SDK</a>
 
   <div class="docs-eyebrow">PHP SDK</div>
-  <h1 class="docs-title">majorsilence/reporting</h1>
-  <p class="docs-lead">从 PHP 生成 PDF、Excel、CSV 等格式的 RDL 报表——通过子进程、AOT 二进制文件,或进程内 PHP FFI。PHP 8.1+。无 Composer 运行时依赖。</p>
+  <h1 class="docs-title">PHP 报表与 PDF</h1>
+  <p class="docs-lead"><code>majorsilence/reporting</code> 将 RDL 报表文件生成为 PDF、Excel、CSV、HTML 等格式。<code>majorsilence/pdf</code> 用代码创建 PDF 文档。两者都通过 FFI 扩展把原生库加载到您的 PHP 进程中。</p>
+
+  <div class="docs-note"><strong>本页介绍 27.x 版本，该版本目前为预发布版</strong>（<code>27.0.0-alpha.16</code>）。正式版发布前，细节可能会有变化。</div>
 
   <div class="docs-toc">
     <div class="docs-toc-title">本页内容</div>
     <ol>
       <li><a href="#install">安装</a></li>
-      <li><a href="#modes">集成模式</a></li>
-      <li><a href="#report">Report(子进程)</a></li>
-      <li><a href="#aot">ReportAot(AOT 二进制)</a></li>
-      <li><a href="#native">ReportNative(FFI)</a></li>
-      <li><a href="#api">核心 API</a></li>
-      <li><a href="#add-data">内存数据集</a></li>
+      <li><a href="#requirements">系统要求</a></li>
+      <li><a href="#native">原生库</a></li>
+      <li><a href="#report">生成报表</a></li>
+      <li><a href="#add-data">来自 PHP 代码的数据</a></li>
+      <li><a href="#database">数据库与参数</a></li>
       <li><a href="#formats">导出格式</a></li>
+      <li><a href="#api">API</a></li>
+      <li><a href="#web">Web 应用</a></li>
+      <li><a href="#pdf">创建 PDF 文档</a></li>
+      <li><a href="#errors">常见错误</a></li>
+      <li><a href="#source">源代码</a></li>
     </ol>
   </div>
 
@@ -200,122 +208,122 @@ description: "从 PHP 使用 Majorsilence Reporting —— 子进程、AOT 二�
 
   <div class="docs-section">
     <h2 class="docs-h2">安装</h2>
-    <p class="docs-p">通过 Composer 安装(需要 PHP 8.1+):</p>
-    <pre>composer require majorsilence/reporting</pre>
-    <p class="docs-p">或者克隆仓库并手动引入自动加载器:</p>
-    <pre><span class="tok-kw">require_once</span> <span class="tok-str">__DIR__</span> . <span class="tok-str">'/vendor/autoload.php'</span>;</pre>
-    <p class="docs-p">无 Composer 运行时依赖。原生 FFI 模式还需要 <code>ext-ffi</code> 以及 <code>php.ini</code> 中的 <code>ffi.enable=true</code>。</p>
+    <p class="docs-p">Packagist 上还没有这些 27.x 版本（<code>majorsilence/pdf</code> 在那里根本没有登记），因此需要让 Composer 从 GitHub 读取软件包。请在您的项目目录中运行以下命令。如果只需要其中一个包，只添加它的仓库并只引入它即可。</p>
+    <pre>composer init -n    # 仅当还没有 composer.json 时
+composer config repositories.majorsilence-reporting '{"type": "vcs", "url": "https://github.com/majorsilence/reporting-php", "no-api": true}'
+composer config repositories.majorsilence-pdf '{"type": "vcs", "url": "https://github.com/majorsilence/pdf-php", "no-api": true}'
+composer require majorsilence/reporting:27.0.0-alpha.16 majorsilence/pdf:27.0.0-alpha.16</pre>
+    <p class="docs-p">请保留精确的版本号：只有这样 Composer 才会接受预发布版。<code>"no-api": true</code> 让 Composer 用 git 克隆仓库，从而避开 GitHub 对匿名 API 请求的次数限制。</p>
   </div>
 
-  <hr class="docs-rule" id="modes">
+  <hr class="docs-rule" id="requirements">
 
   <div class="docs-section">
-    <h2 class="docs-h2">集成模式</h2>
+    <h2 class="docs-h2">系统要求</h2>
+    <p class="docs-p">需要 PHP 8.1 或更高版本（带 FFI 扩展）、Composer 和 git。在命令行下，PHP 的默认设置即可使用 FFI；在 PHP-FPM 或其他 Web 服务器环境下，请在 <code>php.ini</code> 中设置 <code>ffi.enable=true</code>。</p>
     <table class="api-table">
-      <thead><tr><th>类</th><th>机制</th><th>前提条件</th></tr></thead>
+      <thead><tr><th>库</th><th>Linux x64</th><th>Linux arm64</th></tr></thead>
       <tbody>
-        <tr><td>Report</td><td>通过 <code>proc_open</code> 启动 <code>dotnet RdlCmd.dll</code>。</td><td>服务器上的 .NET 运行时。</td></tr>
-        <tr><td>ReportAot</td><td>通过 <code>proc_open</code> 启动自包含的 AOT 编译 <code>RdlCmd</code> 二进制文件。</td><td>AOT 二进制文件与应用一同部署。无需 .NET 运行时。</td></tr>
-        <tr><td>ReportNative</td><td>通过 PHP FFI 在进程内加载 <code>librdlnative.so</code>。使用 <code>RdlLibrary::load()</code> 获取 FFI 实例。</td><td><code>ext-ffi</code>、<code>ffi.enable=true</code>,以及位于 <code>LD_LIBRARY_PATH</code> 中的原生库。</td></tr>
+        <tr><td><code>rdlnative</code>（报表）</td><td>glibc <strong>2.43</strong> 或更高版本（Ubuntu 26.04）</td><td>glibc 2.38 或更高版本</td></tr>
+        <tr><td><code>pdfnative</code>（PDF）</td><td>glibc 2.34 或更高版本</td><td>glibc 2.34 或更高版本</td></tr>
       </tbody>
     </table>
-  </div>
-
-  <hr class="docs-rule" id="report">
-
-  <div class="docs-section">
-    <h2 class="docs-h2">Report —— 子进程(dotnet)</h2>
-    <pre><span class="tok-kw">use</span> MajorsilenceReporting\Report;
-
-<span class="tok-kw">$rpt</span> = <span class="tok-kw">new</span> Report(
-    <span class="tok-str">'/path/to/report.rdl'</span>,
-    <span class="tok-str">'/path/to/RdlCmd.dll'</span>
-);
-<span class="tok-kw">$rpt</span>->set_connection_string(<span class="tok-str">'Data Source=/path/to/data.db'</span>);
-<span class="tok-kw">$rpt</span>->set_parameter(<span class="tok-str">'StartDate'</span>, <span class="tok-str">'2026-01-01'</span>);
-
-<span class="tok-cm">// 保存到磁盘</span>
-<span class="tok-kw">$rpt</span>->export(<span class="tok-str">'pdf'</span>, <span class="tok-str">'/tmp/output.pdf'</span>);
-
-<span class="tok-cm">// 或直接流式输出到浏览器</span>
-<span class="tok-kw">$data</span> = <span class="tok-kw">$rpt</span>->export_to_memory(<span class="tok-str">'pdf'</span>);
-header(<span class="tok-str">'Content-Type: application/pdf'</span>);
-header(<span class="tok-str">'Content-Disposition: inline; filename="report.pdf"'</span>);
-<span class="tok-kw">echo</span> <span class="tok-kw">$data</span>;</pre>
-  </div>
-
-  <hr class="docs-rule" id="aot">
-
-  <div class="docs-section">
-    <h2 class="docs-h2">ReportAot —— AOT 二进制</h2>
-    <p class="docs-p">与 <code>Report</code> 使用相同的 API,但指向自包含的二进制文件。无需 .NET 运行时。还可解锁额外的导出格式(<code>xlsx_table</code>、<code>tifb</code>、<code>mht</code>)。</p>
-    <pre><span class="tok-kw">use</span> MajorsilenceReporting\ReportAot;
-
-<span class="tok-kw">$rpt</span> = <span class="tok-kw">new</span> ReportAot(
-    <span class="tok-str">'/path/to/report.rdl'</span>,
-    <span class="tok-str">'/path/to/RdlCmd'</span>   <span class="tok-cm">// 自包含二进制文件</span>
-);
-<span class="tok-kw">$rpt</span>->set_connection_string(<span class="tok-str">'Data Source=/path/to/data.db'</span>);
-
-<span class="tok-kw">$data</span> = <span class="tok-kw">$rpt</span>->export_to_memory(<span class="tok-str">'xlsx_table'</span>);
-header(<span class="tok-str">'Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'</span>);
-<span class="tok-kw">echo</span> <span class="tok-kw">$data</span>;</pre>
+    <p class="docs-p">在 <code>27.0.0-alpha.16</code> 中，x64 报表库无法在 Ubuntu 24.04 或 Debian 13 上加载。还需要 ICU（<code>libicu</code>）；如果无法安装，请为 PHP 进程设置 <code>DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1</code>。报表还需要 <code>fontconfig</code>、<code>freetype</code> 以及报表中指定的字体（Liberation 字体可代替 Arial、Times New Roman 和 Courier New）。</p>
+    <p class="docs-p">在 Ubuntu 26.04 上（其 PHP 软件包自带 FFI）：</p>
+    <pre>sudo apt-get update
+sudo apt-get install -y php-cli composer git unzip curl ca-certificates libfontconfig1 libfreetype6 fonts-liberation</pre>
+    <p class="docs-p">本页的命令和示例在 Linux x64 上运行过。macOS、Windows 和 Linux arm64 未经测试。</p>
   </div>
 
   <hr class="docs-rule" id="native">
 
   <div class="docs-section">
-    <h2 class="docs-h2">ReportNative —— PHP FFI</h2>
-    <p class="docs-p">通过 FFI 将 <code>librdlnative.so</code> 直接加载到 PHP 进程中。不会启动任何子进程。需要 <code>ext-ffi</code> 和 <code>ffi.enable=true</code>。</p>
-    <pre><span class="tok-kw">use</span> MajorsilenceReporting\ReportNative;
-<span class="tok-kw">use</span> MajorsilenceReporting\RdlLibrary;
+    <h2 class="docs-h2">原生库</h2>
+    <p class="docs-p">从 <a href="https://github.com/majorsilence/Reporting/releases/tag/v27.0.0-alpha.16">v27.0.0-alpha.16 发布页</a>下载原生库。文件名如下：</p>
+    <pre>27.0.0-alpha.16-majorsilence-reporting-rdlnative-&lt;platform&gt;.zip
+27.0.0-alpha.16-majorsilence-pdfnative-&lt;platform&gt;.zip
 
-<span class="tok-cm">// 只加载原生库一次。会自动设置 RDLNATIVE_LIB_DIR。</span>
-<span class="tok-kw">$lib</span> = RdlLibrary::load(<span class="tok-str">'/path/to/librdlnative.so'</span>);
-
-<span class="tok-kw">$rpt</span> = <span class="tok-kw">new</span> ReportNative(<span class="tok-kw">$lib</span>, <span class="tok-str">'/path/to/report.rdl'</span>);
-<span class="tok-kw">$rpt</span>->set_connection_string(<span class="tok-str">'Data Source=/path/to/data.db'</span>);
-
-<span class="tok-kw">$data</span> = <span class="tok-kw">$rpt</span>->export_to_memory(<span class="tok-str">'pdf'</span>);
-header(<span class="tok-str">'Content-Type: application/pdf'</span>);
-<span class="tok-kw">echo</span> <span class="tok-kw">$data</span>;</pre>
-
-    <div class="docs-note">
-      PHP FFI 需要在 <code>php.ini</code> 中设置 <code>extension=ffi</code> 和 <code>ffi.enable=true</code>。原生库所在目录必须在 PHP 启动前就已加入 <code>LD_LIBRARY_PATH</code>——<code>RdlLibrary::load()</code> 会设置 <code>RDLNATIVE_LIB_DIR</code>,但无法为当前进程追溯性地更新 <code>LD_LIBRARY_PATH</code>。
-    </div>
+&lt;platform&gt;: linux-x64, linux-arm64, osx, windows-x64, windows-arm64</pre>
+    <p class="docs-p">Linux x64：</p>
+    <pre>release=https://github.com/majorsilence/Reporting/releases/download/v27.0.0-alpha.16
+curl -fLO $release/27.0.0-alpha.16-majorsilence-reporting-rdlnative-linux-x64.zip
+curl -fLO $release/27.0.0-alpha.16-majorsilence-pdfnative-linux-x64.zip
+unzip -o 27.0.0-alpha.16-majorsilence-reporting-rdlnative-linux-x64.zip -d native
+unzip -o 27.0.0-alpha.16-majorsilence-pdfnative-linux-x64.zip -d native</pre>
+    <p class="docs-p">解压后得到下面两个文件。它们没有 <code>lib</code> 前缀（macOS 上为 <code>.dylib</code>，Windows 上为 <code>.dll</code>）。请让每个 <code>publish</code> 目录中的所有文件保持在一起。</p>
+    <pre>native/majorsilence-reporting-rdlnative/linux-x64/publish/rdlnative.so
+native/majorsilence-pdfnative/linux-x64/publish/pdfnative.so</pre>
   </div>
 
-  <hr class="docs-rule" id="api">
+  <hr class="docs-rule" id="report">
 
   <div class="docs-section">
-    <h2 class="docs-h2">核心 API</h2>
-    <p class="docs-p">三个类共享同一接口(PSR-4 命名空间 <code>MajorsilenceReporting\</code>):</p>
-    <table class="api-table">
-      <thead><tr><th>方法</th><th>说明</th></tr></thead>
-      <tbody>
-        <tr><td>set_connection_string(string $cs)</td><td>设置数据库连接字符串。需在 <code>export</code> 之前调用。</td></tr>
-        <tr><td>set_parameter(string $name, string $value)</td><td>设置一个具名报表参数。可根据需要多次调用。</td></tr>
-        <tr><td>export(string $type, string $path)</td><td>渲染报表并将输出写入磁盘上的 <code>$path</code>。</td></tr>
-        <tr><td>export_to_memory(string $type): string</td><td>渲染并以二进制字符串(用于 PDF、TIFF、RTF、XLSX)或 UTF-8 字符串(用于 CSV、XML、HTML)形式返回输出。</td></tr>
-      </tbody>
-    </table>
+    <h2 class="docs-h2">生成报表</h2>
+    <p class="docs-p">下载下文用到的示例报表和数据库：</p>
+    <pre>samples=https://raw.githubusercontent.com/majorsilence/Reporting/v27.0.0-alpha.16/Examples
+mkdir -p reports
+curl -fL -o reports/SimpleTest1.rdl $samples/SqliteExamples/SimpleTest1.rdl
+curl -fL -o reports/SimpleTest3WithParameters.rdl $samples/SqliteExamples/SimpleTest3WithParameters.rdl
+curl -fL -o reports/SalesReport.rdl $samples/SetDataFromCode/SalesReport.rdl
+curl -fL -o reports/northwindEF.db $samples/northwindEF.db</pre>
   </div>
 
   <hr class="docs-rule" id="add-data">
 
   <div class="docs-section">
-    <h2 class="docs-h2">内存数据集</h2>
-    <p class="docs-p"><code>ReportNative</code> 支持通过 <code>add_data()</code> 完全在内存中提供数据——无需数据库连接。传入数据集名称和一个关联数组组成的数组,其中每个值都是字符串。</p>
-    <pre><span class="tok-kw">$rpt</span>->add_data(<span class="tok-str">'SalesData'</span>, [
-    [<span class="tok-str">'Product'</span> => <span class="tok-str">'PDF Library Pro'</span>,  <span class="tok-str">'Revenue'</span> => <span class="tok-str">'1200.00'</span>, <span class="tok-str">'Units'</span> => <span class="tok-str">'3'</span>],
-    [<span class="tok-str">'Product'</span> => <span class="tok-str">'Report Designer'</span>,   <span class="tok-str">'Revenue'</span> => <span class="tok-str">'250.00'</span>,  <span class="tok-str">'Units'</span> => <span class="tok-str">'1'</span>],
-    [<span class="tok-str">'Product'</span> => <span class="tok-str">'Support (12 mo.)'</span>,  <span class="tok-str">'Revenue'</span> => <span class="tok-str">'500.00'</span>,  <span class="tok-str">'Units'</span> => <span class="tok-str">'1'</span>],
+    <h2 class="docs-h2">来自 PHP 代码的数据</h2>
+    <p class="docs-p"><code>add_data()</code> 接收报表中某个 <code>DataSet</code> 的名称，以及按字段名作键的数据行，因此不需要数据库。保存为 <code>data.php</code>，然后运行 <code>php data.php</code>。</p>
+    <pre>&lt;?php
+
+<span class="tok-kw">require</span> <span class="tok-kw">__DIR__</span> . <span class="tok-str">'/vendor/autoload.php'</span>;
+
+<span class="tok-kw">use</span> MajorsilenceReporting\RdlLibrary;
+<span class="tok-kw">use</span> MajorsilenceReporting\ReportNative;
+
+<span class="tok-kw">$lib</span> = RdlLibrary::load(<span class="tok-kw">__DIR__</span> . <span class="tok-str">'/native/majorsilence-reporting-rdlnative/linux-x64/publish/rdlnative.so'</span>);
+
+<span class="tok-kw">$report</span> = <span class="tok-kw">new</span> ReportNative(<span class="tok-kw">$lib</span>, <span class="tok-kw">__DIR__</span> . <span class="tok-str">'/reports/SalesReport.rdl'</span>);
+<span class="tok-kw">$report</span>-&gt;add_data(<span class="tok-str">'Data'</span>, [
+    [<span class="tok-str">'Product'</span> =&gt; <span class="tok-str">'Chai'</span>,  <span class="tok-str">'Region'</span> =&gt; <span class="tok-str">'Europe'</span>,       <span class="tok-str">'Amount'</span> =&gt; <span class="tok-str">'1250.00'</span>, <span class="tok-str">'Quantity'</span> =&gt; <span class="tok-str">'50'</span>],
+    [<span class="tok-str">'Product'</span> =&gt; <span class="tok-str">'Chang'</span>, <span class="tok-str">'Region'</span> =&gt; <span class="tok-str">'Asia Pacific'</span>, <span class="tok-str">'Amount'</span> =&gt; <span class="tok-str">'980.50'</span>,  <span class="tok-str">'Quantity'</span> =&gt; <span class="tok-str">'42'</span>],
 ]);
 
-<span class="tok-kw">$data</span> = <span class="tok-kw">$rpt</span>->export_to_memory(<span class="tok-str">'pdf'</span>);</pre>
-    <div class="docs-note">
-      <code>add_data()</code> 仅在 <code>ReportNative</code> 上可用,<code>Report</code> 和 <code>ReportAot</code> 均不支持。数据集名称必须与 <code>.rdl</code> 文件中定义的数据集匹配。所有字段值都必须是字符串。
-    </div>
+<span class="tok-kw">$report</span>-&gt;export(<span class="tok-str">'pdf'</span>, <span class="tok-kw">__DIR__</span> . <span class="tok-str">'/sales.pdf'</span>);   <span class="tok-cm">// 写入文件</span>
+<span class="tok-kw">echo</span> <span class="tok-kw">$report</span>-&gt;export_to_memory(<span class="tok-str">'csv'</span>);            <span class="tok-cm">// 返回字符串</span></pre>
+    <p class="docs-p">值以字符串形式传入。每一行应使用相同的键（列由第一行决定）。没有任何行的数据集会被忽略，报表自身的查询会照常执行。报表中不存在的数据集名称不会引发任何错误。</p>
+  </div>
+
+  <hr class="docs-rule" id="database">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">数据库与参数</h2>
+    <div class="docs-note"><strong>在 Linux 上使用 <code>27.0.0-alpha.16</code> 时，SQLite 需要设置 <code>LD_PRELOAD</code>。</strong> 否则生成的报表<strong>没有任何数据行，也不报错</strong>。请这样运行脚本：</div>
+    <pre>sqlite="$PWD/native/majorsilence-reporting-rdlnative/linux-x64/publish/libe_sqlite3.so"
+LD_PRELOAD="$sqlite libm.so.6" php database.php</pre>
+    <p class="docs-p">在脚本中调用 <code>putenv()</code> 为时已晚。<code>libm.so.6</code> 必须保持在这个位置，否则继承该变量的其他程序可能崩溃。请按单条命令或单个服务来设置，不要用全局 <code>export</code>。</p>
+    <p class="docs-p"><code>set_connection_string()</code> 替换 <code>.rdl</code> 文件中的连接字符串，<code>set_parameter()</code> 设置报表参数。保存为 <code>database.php</code>。第二个示例报表声明了参数但并不打印它们；只有在报表引用参数的地方（例如 <code>=Parameters!TestParam1.Value</code>），参数值才会显示出来。</p>
+    <pre>&lt;?php
+
+<span class="tok-kw">require</span> <span class="tok-kw">__DIR__</span> . <span class="tok-str">'/vendor/autoload.php'</span>;
+
+<span class="tok-kw">use</span> MajorsilenceReporting\RdlLibrary;
+<span class="tok-kw">use</span> MajorsilenceReporting\ReportNative;
+
+<span class="tok-kw">$lib</span> = RdlLibrary::load(<span class="tok-kw">__DIR__</span> . <span class="tok-str">'/native/majorsilence-reporting-rdlnative/linux-x64/publish/rdlnative.so'</span>);
+<span class="tok-kw">$connection</span> = <span class="tok-str">'Data Source='</span> . <span class="tok-kw">__DIR__</span> . <span class="tok-str">'/reports/northwindEF.db'</span>;
+
+<span class="tok-kw">$employees</span> = <span class="tok-kw">new</span> ReportNative(<span class="tok-kw">$lib</span>, <span class="tok-kw">__DIR__</span> . <span class="tok-str">'/reports/SimpleTest1.rdl'</span>);
+<span class="tok-kw">$employees</span>-&gt;set_connection_string(<span class="tok-kw">$connection</span>);
+<span class="tok-kw">$employees</span>-&gt;export(<span class="tok-str">'pdf'</span>, <span class="tok-kw">__DIR__</span> . <span class="tok-str">'/employees.pdf'</span>);
+
+<span class="tok-kw">$customers</span> = <span class="tok-kw">new</span> ReportNative(<span class="tok-kw">$lib</span>, <span class="tok-kw">__DIR__</span> . <span class="tok-str">'/reports/SimpleTest3WithParameters.rdl'</span>);
+<span class="tok-kw">$customers</span>-&gt;set_connection_string(<span class="tok-kw">$connection</span>);
+<span class="tok-kw">$customers</span>-&gt;set_parameter(<span class="tok-str">'TestParam1'</span>, <span class="tok-str">'I am a parameter value.'</span>);
+<span class="tok-kw">$customers</span>-&gt;set_parameter(<span class="tok-str">'TestParam2'</span>, <span class="tok-str">'The second parameter.'</span>);
+<span class="tok-kw">$customers</span>-&gt;export(<span class="tok-str">'pdf'</span>, <span class="tok-kw">__DIR__</span> . <span class="tok-str">'/customers.pdf'</span>);</pre>
+    <p class="docs-p">数据库驱动由报表中的 <code>&lt;DataProvider&gt;</code> 决定。SQLite（<code>Microsoft.Data.Sqlite</code>）和 PostgreSQL（<code>PostgreSQL</code>）已在 PHP 中测试过。PostgreSQL 的写法如下：</p>
+    <pre><span class="tok-kw">$report</span>-&gt;set_connection_string(<span class="tok-str">'Host=localhost;Database=mydb;Username=report;Password=secret'</span>);</pre>
+    <div class="docs-note"><strong>数据库错误不会上报。</strong> 密码错误、数据库不存在或查询失败都不会抛出异常，只会得到一份没有数据的报表。请检查输出结果。</div>
   </div>
 
   <hr class="docs-rule" id="formats">
@@ -323,19 +331,260 @@ header(<span class="tok-str">'Content-Type: application/pdf'</span>);
   <div class="docs-section">
     <h2 class="docs-h2">导出格式</h2>
     <table class="api-table">
-      <thead><tr><th>格式字符串</th><th>输出</th><th>可用范围</th></tr></thead>
+      <thead><tr><th>格式字符串</th><th>输出</th></tr></thead>
       <tbody>
-        <tr><td><code>pdf</code></td><td>PDF</td><td>所有模式</td></tr>
-        <tr><td><code>csv</code></td><td>CSV 文本</td><td>所有模式</td></tr>
-        <tr><td><code>xlsx</code></td><td>Excel 工作簿</td><td>所有模式</td></tr>
-        <tr><td><code>xml</code></td><td>XML 数据</td><td>所有模式</td></tr>
-        <tr><td><code>rtf</code></td><td>Rich Text Format</td><td>所有模式</td></tr>
-        <tr><td><code>tif</code></td><td>TIFF 图像(彩色)</td><td>所有模式</td></tr>
-        <tr><td><code>html</code></td><td>HTML</td><td>所有模式</td></tr>
-        <tr><td><code>xlsx_table</code></td><td>Excel(表格样式)</td><td>仅 ReportAot + ReportNative</td></tr>
-        <tr><td><code>tifb</code></td><td>TIFF 图像(黑白)</td><td>仅 ReportAot + ReportNative</td></tr>
-        <tr><td><code>mht</code></td><td>MHTML 网页存档</td><td>仅 ReportAot + ReportNative</td></tr>
+        <tr><td><code>pdf</code></td><td>PDF</td></tr>
+        <tr><td><code>csv</code></td><td>CSV</td></tr>
+        <tr><td><code>xlsx</code></td><td>Excel 工作簿</td></tr>
+        <tr><td><code>xlsx_table</code></td><td>Excel 工作簿（表格样式）</td></tr>
+        <tr><td><code>xml</code></td><td>XML</td></tr>
+        <tr><td><code>html</code></td><td>HTML</td></tr>
+        <tr><td><code>mht</code></td><td>MHTML</td></tr>
+        <tr><td><code>rtf</code></td><td>富文本格式（RTF）</td></tr>
+        <tr><td><code>tif</code></td><td>彩色 TIFF（文件较大）</td></tr>
+        <tr><td><code>tifb</code></td><td>黑白 TIFF</td></tr>
       </tbody>
     </table>
+    <p class="docs-p">其他任何名称（包括 <code>docx</code>、<code>pptx</code> 和 <code>svg</code>）都会不加提示地生成 PDF。</p>
+    <div class="docs-note"><strong><code>&lt;Code&gt;</code> 代码块不会执行。</strong> 测试中，带自定义代码的报表输出为空白，且不报错。请改用内置表达式函数，或在 PHP 中计算好数值再传入。</div>
+  </div>
+
+  <hr class="docs-rule" id="api">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">API</h2>
+    <table class="api-table">
+      <thead><tr><th>调用</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td>RdlLibrary::load($path)</td><td>加载原生库并返回其句柄。</td></tr>
+        <tr><td>new ReportNative($lib, $rdlPath)</td><td>一份待生成的报表。</td></tr>
+        <tr><td>set_connection_string($cs)</td><td>替换报表的连接字符串。</td></tr>
+        <tr><td>set_parameter($name, $value)</td><td>设置报表参数（字符串）。</td></tr>
+        <tr><td>add_data($dataSet, $rows)</td><td>从 PHP 提供数据行。</td></tr>
+        <tr><td>export($format, $path)</td><td>生成到文件。</td></tr>
+        <tr><td>export_to_memory($format)</td><td>生成并以字符串形式返回字节内容。</td></tr>
+      </tbody>
+    </table>
+    <p class="docs-p">打开或生成报表失败时抛出 <code>RuntimeException</code>。</p>
+  </div>
+
+  <hr class="docs-rule" id="web">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">Web 应用</h2>
+    <p class="docs-p">在 <code>php.ini</code> 中设置 <code>ffi.enable=true</code>，把报表生成为字符串后发送给客户端。</p>
+    <pre>&lt;?php
+
+<span class="tok-kw">require</span> <span class="tok-kw">__DIR__</span> . <span class="tok-str">'/vendor/autoload.php'</span>;
+
+<span class="tok-kw">use</span> MajorsilenceReporting\RdlLibrary;
+<span class="tok-kw">use</span> MajorsilenceReporting\ReportNative;
+
+<span class="tok-kw">$lib</span> = RdlLibrary::load(<span class="tok-kw">__DIR__</span> . <span class="tok-str">'/native/majorsilence-reporting-rdlnative/linux-x64/publish/rdlnative.so'</span>);
+
+<span class="tok-kw">$report</span> = <span class="tok-kw">new</span> ReportNative(<span class="tok-kw">$lib</span>, <span class="tok-kw">__DIR__</span> . <span class="tok-str">'/reports/SimpleTest1.rdl'</span>);
+<span class="tok-kw">$report</span>-&gt;set_connection_string(<span class="tok-str">'Data Source='</span> . <span class="tok-kw">__DIR__</span> . <span class="tok-str">'/reports/northwindEF.db'</span>);
+<span class="tok-kw">$bytes</span> = <span class="tok-kw">$report</span>-&gt;export_to_memory(<span class="tok-str">'pdf'</span>);
+
+header(<span class="tok-str">'Content-Type: application/pdf'</span>);
+header(<span class="tok-str">'Content-Disposition: inline; filename="employees.pdf"'</span>);
+header(<span class="tok-str">'Content-Length: '</span> . strlen(<span class="tok-kw">$bytes</span>));
+<span class="tok-kw">echo</span> <span class="tok-kw">$bytes</span>;</pre>
+    <p class="docs-p">对于 SQLite 报表，必须在 PHP-FPM 进程启动时就设置好 <code>LD_PRELOAD</code>。使用 systemd 时，运行 <code>sudo systemctl edit php8.5-fpm</code>（请换成您的版本），添加下面几行并重启服务。PHP-FPM 是通过直接在进程上设置该变量来测试的；systemd 这一步没有实际运行过。</p>
+    <pre>[Service]
+Environment="LD_PRELOAD=/srv/app/native/majorsilence-reporting-rdlnative/linux-x64/publish/libe_sqlite3.so libm.so.6"</pre>
+  </div>
+
+  <hr class="docs-rule" id="pdf">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">创建 PDF 文档</h2>
+    <p class="docs-p">坐标以点（1/72 英寸）为单位，从页面左上角算起。A4 为 595.28 x 841.89，US Letter 为 612 x 792。</p>
+    <h3 class="docs-h3">Hello World</h3>
+    <pre>&lt;?php
+
+<span class="tok-kw">require</span> <span class="tok-kw">__DIR__</span> . <span class="tok-str">'/vendor/autoload.php'</span>;
+
+<span class="tok-kw">use</span> MajorsilencePdf\PdfDocument;
+<span class="tok-kw">use</span> MajorsilencePdf\PdfLibrary;
+<span class="tok-kw">use</span> MajorsilencePdf\PdfStyle;
+
+<span class="tok-kw">$pdf</span> = PdfLibrary::load(<span class="tok-kw">__DIR__</span> . <span class="tok-str">'/native/majorsilence-pdfnative/linux-x64/publish/pdfnative.so'</span>);
+
+<span class="tok-kw">$doc</span> = <span class="tok-kw">new</span> PdfDocument(<span class="tok-kw">$pdf</span>);
+<span class="tok-kw">$doc</span>-&gt;setTitle(<span class="tok-str">'Hello'</span>)-&gt;setAuthor(<span class="tok-str">'My App'</span>);
+<span class="tok-kw">$page</span> = <span class="tok-kw">$doc</span>-&gt;addPage(595.28, 841.89); <span class="tok-cm">// A4</span>
+
+<span class="tok-kw">$heading</span> = <span class="tok-kw">new</span> PdfStyle(<span class="tok-kw">$pdf</span>);
+<span class="tok-kw">$heading</span>-&gt;setSize(24)-&gt;setBold();
+<span class="tok-kw">$page</span>-&gt;drawText(<span class="tok-str">'Hello, PDF!'</span>, 72, 80, <span class="tok-kw">$heading</span>);
+<span class="tok-kw">$heading</span>-&gt;close();
+
+<span class="tok-kw">$page</span>-&gt;drawText(<span class="tok-str">'Text with the default style: Helvetica, 12 pt.'</span>, 72, 110);
+
+<span class="tok-kw">$page</span>-&gt;close();
+<span class="tok-kw">$doc</span>-&gt;save(<span class="tok-kw">__DIR__</span> . <span class="tok-str">'/hello.pdf'</span>);
+<span class="tok-kw">$doc</span>-&gt;close();</pre>
+    <h3 class="docs-h3">表格、图形、链接与自动换行文本</h3>
+    <p class="docs-p">换行循环使用 <code>mbstring</code> 扩展提供的 <code>mb_substr()</code>。</p>
+    <pre>&lt;?php
+
+<span class="tok-kw">require</span> <span class="tok-kw">__DIR__</span> . <span class="tok-str">'/vendor/autoload.php'</span>;
+
+<span class="tok-kw">use</span> MajorsilencePdf\PdfDocument;
+<span class="tok-kw">use</span> MajorsilencePdf\PdfLibrary;
+<span class="tok-kw">use</span> MajorsilencePdf\PdfStyle;
+<span class="tok-kw">use</span> MajorsilencePdf\PdfTable;
+<span class="tok-kw">use</span> <span class="tok-kw">const</span> MajorsilencePdf\DECOR_UNDERLINE;
+
+<span class="tok-kw">$pdf</span> = PdfLibrary::load(<span class="tok-kw">__DIR__</span> . <span class="tok-str">'/native/majorsilence-pdfnative/linux-x64/publish/pdfnative.so'</span>);
+
+<span class="tok-kw">$doc</span> = <span class="tok-kw">new</span> PdfDocument(<span class="tok-kw">$pdf</span>);
+<span class="tok-kw">$page</span> = <span class="tok-kw">$doc</span>-&gt;addPage(612, 792); <span class="tok-cm">// US Letter</span>
+
+<span class="tok-cm">// 图形。颜色分量取值 0-255。</span>
+<span class="tok-kw">$page</span>-&gt;drawRect(0, 0, 612, 60, fillRgb: [26, 86, 160]);
+<span class="tok-kw">$page</span>-&gt;drawEllipse(540, 15, 30, 30, fillRgb: [255, 255, 255]);
+<span class="tok-kw">$page</span>-&gt;drawLine(72, 130, 540, 130, 200, 200, 200, 0.5);
+
+<span class="tok-kw">$title</span> = <span class="tok-kw">new</span> PdfStyle(<span class="tok-kw">$pdf</span>);
+<span class="tok-kw">$title</span>-&gt;setSize(20)-&gt;setBold()-&gt;setColor(255, 255, 255);
+<span class="tok-kw">$page</span>-&gt;drawText(<span class="tok-str">'Invoice 1001'</span>, 72, 38, <span class="tok-kw">$title</span>);
+<span class="tok-kw">$title</span>-&gt;close();
+
+<span class="tok-kw">$table</span> = <span class="tok-kw">new</span> PdfTable(<span class="tok-kw">$pdf</span>, [200, 60, 100, 100]); <span class="tok-cm">// 列宽</span>
+<span class="tok-kw">$table</span>-&gt;setHeaderBg(26, 86, 160)
+      -&gt;setAlternateBg(240, 245, 252)
+      -&gt;setBorder(200, 200, 200, 0.5)
+      -&gt;setCellPadding(5)
+      -&gt;addRow(<span class="tok-str">'Product'</span>, <span class="tok-str">'Qty'</span>, <span class="tok-str">'Unit price'</span>, <span class="tok-str">'Total'</span>)
+      -&gt;addRow(<span class="tok-str">'Chai'</span>, <span class="tok-str">'3'</span>, <span class="tok-str">'18.00'</span>, <span class="tok-str">'54.00'</span>)
+      -&gt;addRow(<span class="tok-str">'Chang'</span>, <span class="tok-str">'2'</span>, <span class="tok-str">'19.00'</span>, <span class="tok-str">'38.00'</span>);
+<span class="tok-kw">$page</span>-&gt;drawTable(<span class="tok-kw">$table</span>, 72, 150);
+<span class="tok-kw">$table</span>-&gt;close();
+
+<span class="tok-kw">$link</span> = <span class="tok-kw">new</span> PdfStyle(<span class="tok-kw">$pdf</span>);
+<span class="tok-kw">$link</span>-&gt;setColor(26, 86, 160)-&gt;setDecoration(DECOR_UNDERLINE);
+<span class="tok-kw">$page</span>-&gt;drawText(<span class="tok-str">'example.com'</span>, 72, 260, <span class="tok-kw">$link</span>);
+<span class="tok-kw">$page</span>-&gt;addLink(72, 248, 70, 16, <span class="tok-str">'https://example.com'</span>);
+<span class="tok-kw">$link</span>-&gt;close();
+
+<span class="tok-cm">// drawTextbox 返回文本框内容纳下的字符数。</span>
+<span class="tok-cm">// lineSpacing 是字号的倍数。</span>
+<span class="tok-kw">$body</span> = <span class="tok-kw">new</span> PdfStyle(<span class="tok-kw">$pdf</span>);
+<span class="tok-kw">$body</span>-&gt;setSize(11)-&gt;setItalic();
+<span class="tok-kw">$terms</span> = str_repeat(<span class="tok-str">'Payment is due within thirty days of the invoice date. '</span>, 60);
+<span class="tok-kw">$top</span> = 300;
+<span class="tok-kw">while</span> (<span class="tok-kw">$terms</span> !== <span class="tok-str">''</span>) {
+    <span class="tok-kw">$fitted</span> = <span class="tok-kw">$page</span>-&gt;drawTextbox(<span class="tok-kw">$terms</span>, 72, <span class="tok-kw">$top</span>, 468, 720 - <span class="tok-kw">$top</span>, <span class="tok-kw">$body</span>, lineSpacing: 1.3);
+    <span class="tok-kw">if</span> (<span class="tok-kw">$fitted</span> &lt;= 0) {
+        <span class="tok-kw">break</span>;
+    }
+    <span class="tok-kw">$terms</span> = mb_substr(<span class="tok-kw">$terms</span>, <span class="tok-kw">$fitted</span>);
+    <span class="tok-kw">if</span> (<span class="tok-kw">$terms</span> !== <span class="tok-str">''</span>) {
+        <span class="tok-kw">$page</span>-&gt;close();
+        <span class="tok-kw">$page</span> = <span class="tok-kw">$doc</span>-&gt;addPage(612, 792);
+        <span class="tok-kw">$top</span> = 72;
+    }
+}
+<span class="tok-kw">$body</span>-&gt;close();
+
+<span class="tok-kw">$page</span>-&gt;close();
+<span class="tok-kw">$bytes</span> = <span class="tok-kw">$doc</span>-&gt;saveToMemory(); <span class="tok-cm">// 或 $doc-&gt;save($path)</span>
+<span class="tok-kw">$doc</span>-&gt;close();
+file_put_contents(<span class="tok-kw">__DIR__</span> . <span class="tok-str">'/invoice.pdf'</span>, <span class="tok-kw">$bytes</span>);</pre>
+    <h3 class="docs-h3">图片与 Unicode 文本</h3>
+    <p class="docs-p">内置字体只覆盖 Windows-1252；其他字符请用 <code>setFontFile()</code> 指定 TrueType 字体。表格单元格始终使用内置字体。本示例需要一张 <code>photo.jpg</code> 以及 <code>fonts-dejavu-core</code>。</p>
+    <pre>&lt;?php
+
+<span class="tok-kw">require</span> <span class="tok-kw">__DIR__</span> . <span class="tok-str">'/vendor/autoload.php'</span>;
+
+<span class="tok-kw">use</span> MajorsilencePdf\PdfDocument;
+<span class="tok-kw">use</span> MajorsilencePdf\PdfLibrary;
+<span class="tok-kw">use</span> MajorsilencePdf\PdfStyle;
+
+<span class="tok-kw">$pdf</span> = PdfLibrary::load(<span class="tok-kw">__DIR__</span> . <span class="tok-str">'/native/majorsilence-pdfnative/linux-x64/publish/pdfnative.so'</span>);
+
+<span class="tok-kw">$doc</span> = <span class="tok-kw">new</span> PdfDocument(<span class="tok-kw">$pdf</span>);
+<span class="tok-kw">$page</span> = <span class="tok-kw">$doc</span>-&gt;addPage();
+
+<span class="tok-cm">// JPEG：传入 0, 0 表示从数据中读取像素尺寸。</span>
+<span class="tok-kw">$page</span>-&gt;drawImage(file_get_contents(<span class="tok-kw">__DIR__</span> . <span class="tok-str">'/photo.jpg'</span>), 0, 0, 72, 72, 200, 150, isJpeg: true);
+
+<span class="tok-cm">// 原始 RGB24：每像素 3 字节。</span>
+<span class="tok-kw">$page</span>-&gt;drawImage(str_repeat(<span class="tok-str">"\xff\x00\x00"</span>, 16 * 16), 16, 16, 300, 72, 50, 50);
+
+<span class="tok-kw">$style</span> = <span class="tok-kw">new</span> PdfStyle(<span class="tok-kw">$pdf</span>);
+<span class="tok-kw">$style</span>-&gt;setFontFile(<span class="tok-str">'/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'</span>)-&gt;setSize(14);
+<span class="tok-kw">$page</span>-&gt;drawText(<span class="tok-str">'Ελληνικά, Привет'</span>, 72, 260, <span class="tok-kw">$style</span>);
+<span class="tok-kw">$style</span>-&gt;close();
+
+<span class="tok-kw">$page</span>-&gt;close();
+<span class="tok-kw">$doc</span>-&gt;save(<span class="tok-kw">__DIR__</span> . <span class="tok-str">'/images.pdf'</span>);
+<span class="tok-kw">$doc</span>-&gt;close();</pre>
+    <h3 class="docs-h3">密码保护与合并</h3>
+    <p class="docs-p">本示例合并 Hello World 示例和发票示例生成的文件。报表库和 PDF 库可以在同一个脚本中加载。</p>
+    <pre>&lt;?php
+
+<span class="tok-kw">require</span> <span class="tok-kw">__DIR__</span> . <span class="tok-str">'/vendor/autoload.php'</span>;
+
+<span class="tok-kw">use</span> MajorsilencePdf\PdfDocument;
+<span class="tok-kw">use</span> MajorsilencePdf\PdfLibrary;
+<span class="tok-kw">use</span> MajorsilencePdf\PdfMerger;
+<span class="tok-kw">use</span> <span class="tok-kw">const</span> MajorsilencePdf\PERM_COPY_TEXT;
+<span class="tok-kw">use</span> <span class="tok-kw">const</span> MajorsilencePdf\PERM_PRINT;
+
+<span class="tok-kw">$pdf</span> = PdfLibrary::load(<span class="tok-kw">__DIR__</span> . <span class="tok-str">'/native/majorsilence-pdfnative/linux-x64/publish/pdfnative.so'</span>);
+
+<span class="tok-cm">// 密码保护。默认 AES-256，除非传入 aes256: false。</span>
+<span class="tok-kw">$doc</span> = <span class="tok-kw">new</span> PdfDocument(<span class="tok-kw">$pdf</span>);
+<span class="tok-kw">$doc</span>-&gt;setSecurity(
+    userPassword: <span class="tok-str">'open-me'</span>,
+    ownerPassword: <span class="tok-str">'owner-secret'</span>,
+    permissions: PERM_PRINT | PERM_COPY_TEXT,
+);
+<span class="tok-kw">$page</span> = <span class="tok-kw">$doc</span>-&gt;addPage();
+<span class="tok-kw">$page</span>-&gt;drawText(<span class="tok-str">'Confidential'</span>, 72, 80);
+<span class="tok-kw">$page</span>-&gt;close();
+<span class="tok-kw">$doc</span>-&gt;save(<span class="tok-kw">__DIR__</span> . <span class="tok-str">'/secure.pdf'</span>);
+<span class="tok-kw">$doc</span>-&gt;close();
+
+<span class="tok-cm">// 合并。</span>
+<span class="tok-kw">$merger</span> = <span class="tok-kw">new</span> PdfMerger(<span class="tok-kw">$pdf</span>);
+<span class="tok-kw">$merger</span>-&gt;addBytes(file_get_contents(<span class="tok-kw">__DIR__</span> . <span class="tok-str">'/hello.pdf'</span>))
+       -&gt;addBytes(file_get_contents(<span class="tok-kw">__DIR__</span> . <span class="tok-str">'/invoice.pdf'</span>))
+       -&gt;save(<span class="tok-kw">__DIR__</span> . <span class="tok-str">'/merged.pdf'</span>);
+<span class="tok-kw">$merger</span>-&gt;close();</pre>
+  </div>
+
+  <hr class="docs-rule" id="errors">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">常见错误</h2>
+    <table class="api-table err-table">
+      <thead><tr><th>现象</th><th>原因与解决办法</th></tr></thead>
+      <tbody>
+        <tr><td>Composer 找不到软件包，或只提供旧版本</td><td>添加 VCS 仓库并引入 <code>27.0.0-alpha.16</code>。</td></tr>
+        <tr><td><code>version `GLIBC_2.43' not found</code></td><td>系统版本过旧，无法加载该库。参见<a href="#requirements">系统要求</a>。</td></tr>
+        <tr><td><code>FFI API is restricted by "ffi.enable" configuration directive</code></td><td>在 <code>php.ini</code> 中设置 <code>ffi.enable=true</code> 并重启 PHP。</td></tr>
+        <tr><td><code>Class "FFI" not found</code></td><td>安装或启用 FFI 扩展。</td></tr>
+        <tr><td><code>Unable to load shared library 'libSkiaSharp'</code></td><td>安装 <code>libfontconfig1</code>，并让 <code>publish</code> 目录中的所有文件保持在一起。</td></tr>
+        <tr><td><code>Couldn't find a valid ICU package</code></td><td>安装 <code>libicu</code>。</td></tr>
+        <tr><td>没有数据，或显示 "Query returned no rows"</td><td>SQLite 未设置 <code>LD_PRELOAD</code>，或发生了未上报的数据库错误。</td></tr>
+        <tr><td>报表打开 SQLite 时出现 <code>Segmentation fault</code></td><td>不要把 <code>LD_LIBRARY_PATH</code> 指向原生库目录，请改用 <code>LD_PRELOAD</code>。</td></tr>
+        <tr><td><code>cannot be rendered with the standard font</code></td><td>用 <code>setFontFile()</code> 指定 TrueType 字体。</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <hr class="docs-rule" id="source">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">源代码</h2>
+    <ul class="docs-p">
+      <li>报表绑定：<a href="https://github.com/majorsilence/reporting-php">github.com/majorsilence/reporting-php</a></li>
+      <li>PDF 绑定：<a href="https://github.com/majorsilence/pdf-php">github.com/majorsilence/pdf-php</a></li>
+      <li>引擎与发布版本：<a href="https://github.com/majorsilence/Reporting">github.com/majorsilence/Reporting</a></li>
+    </ul>
   </div>
 </div>

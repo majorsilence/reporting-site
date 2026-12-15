@@ -2,7 +2,7 @@
 layout: default
 lang: zh
 title: "Ruby SDK"
-description: "从 Ruby 使用 Majorsilence Reporting —— 子进程、AOT 二进制文件,或原生 Fiddle FFI。"
+description: "使用 majorsilence_reporting 和 majorsilence_pdf 这两个 gem,在 Ruby 中生成 RDL 报表、创建 PDF 文档(27.x 预发布版)。"
 ---
 
 <style>
@@ -173,26 +173,34 @@ description: "从 Ruby 使用 Majorsilence Reporting —— 子进程、AOT 二�
     color: var(--ink-soft);
     margin-bottom: 16px;
   }
+
+  .docs-wrap pre { overflow-x: auto; }
+  .docs-section { overflow-x: auto; }
 </style>
 
 <div class="docs-wrap">
   <a href="{{ '/zh/sdks/' | relative_url }}" class="docs-back">← SDK</a>
 
   <div class="docs-eyebrow">Ruby SDK</div>
-  <h1 class="docs-title">majorsilence_reporting</h1>
-  <p class="docs-lead">从 Ruby 生成 PDF、Excel、CSV 等格式的 RDL 报表——通过子进程、AOT 二进制文件,或进程内 Fiddle FFI。Ruby 3.0+。无 gem 运行时依赖。</p>
+  <h1 class="docs-title">Majorsilence Reporting Ruby 版</h1>
+  <p class="docs-lead">在 Ruby 中渲染 RDL 报表并创建 PDF 文档。<code>majorsilence_reporting</code> 和 <code>majorsilence_pdf</code> 这两个 gem 在您的 Ruby 进程内调用原生库。</p>
+
+  <div class="docs-note">
+      本页介绍 <strong>27.x</strong> 系列,它目前是<strong>预发布版</strong>(<code>27.0.0.alpha.16</code>)。API 和打包方式仍可能变化。本页不适用于 26.x。
+  </div>
 
   <div class="docs-toc">
     <div class="docs-toc-title">本页内容</div>
     <ol>
       <li><a href="#install">安装</a></li>
-      <li><a href="#modes">集成模式</a></li>
-      <li><a href="#report">Report(子进程)</a></li>
-      <li><a href="#aot">ReportAot(AOT 二进制)</a></li>
-      <li><a href="#native">ReportNative(Fiddle)</a></li>
-      <li><a href="#api">核心 API</a></li>
-      <li><a href="#add-data">内存数据集</a></li>
-      <li><a href="#formats">导出格式</a></li>
+      <li><a href="#native">原生库</a></li>
+      <li><a href="#requirements">环境要求</a></li>
+      <li><a href="#reports">生成报表</a></li>
+      <li><a href="#report-api">报表 API</a></li>
+      <li><a href="#pdf">创建 PDF</a></li>
+      <li><a href="#pdf-api">PDF API</a></li>
+      <li><a href="#errors">常见错误</a></li>
+      <li><a href="#links">链接</a></li>
     </ol>
   </div>
 
@@ -200,139 +208,341 @@ description: "从 Ruby 使用 Majorsilence Reporting —— 子进程、AOT 二�
 
   <div class="docs-section">
     <h2 class="docs-h2">安装</h2>
-    <p class="docs-p">目前尚未在 RubyGems 上发布 gem。请通过 <code>$LOAD_PATH</code> 或 <code>require_relative</code> 从源代码加载:</p>
-    <pre><span class="tok-cm"># 将 lib 目录添加到加载路径</span>
-$LOAD_PATH.unshift <span class="tok-str">'/path/to/reporting-ruby/lib'</span>
-
-<span class="tok-cm"># 一次性加载全部三个类</span>
-<span class="tok-kw">require</span> <span class="tok-str">'majorsilence_reporting'</span>
-
-<span class="tok-cm"># 或单独加载各个类</span>
-<span class="tok-kw">require</span> <span class="tok-str">'majorsilence_reporting/report'</span>
-<span class="tok-kw">require</span> <span class="tok-str">'majorsilence_reporting/report_aot'</span>
-<span class="tok-kw">require</span> <span class="tok-str">'majorsilence_reporting/report_native'</span></pre>
-    <p class="docs-p">无 gem 运行时依赖。原生 FFI 模式使用 Ruby 内置的标准库 <code>Fiddle</code>。</p>
-  </div>
-
-  <hr class="docs-rule" id="modes">
-
-  <div class="docs-section">
-    <h2 class="docs-h2">集成模式</h2>
-    <table class="api-table">
-      <thead><tr><th>类</th><th>机制</th><th>前提条件</th></tr></thead>
-      <tbody>
-        <tr><td>Report</td><td>通过 <code>system()</code> 启动 <code>dotnet RdlCmd.dll</code>。</td><td>服务器上的 .NET 运行时。</td></tr>
-        <tr><td>ReportAot</td><td>通过 <code>system()</code> 启动自包含的 AOT 编译 <code>RdlCmd</code> 二进制文件。</td><td>AOT 二进制文件与应用一同部署。无需 .NET 运行时。</td></tr>
-        <tr><td>ReportNative</td><td>通过 <code>Fiddle</code> 在进程内加载 <code>librdlnative.so</code>。使用 <code>RdlLibrary.load()</code> 获取绑定的函数表。</td><td>Ruby 启动前,原生库及相关 <code>.so</code> 文件已位于 <code>LD_LIBRARY_PATH</code>。</td></tr>
-      </tbody>
-    </table>
-  </div>
-
-  <hr class="docs-rule" id="report">
-
-  <div class="docs-section">
-    <h2 class="docs-h2">Report —— 子进程(dotnet)</h2>
-    <pre><span class="tok-kw">require</span> <span class="tok-str">'majorsilence_reporting/report'</span>
-
-rpt = Report.new(<span class="tok-str">'/path/to/report.rdl'</span>, <span class="tok-str">'/path/to/RdlCmd.dll'</span>)
-rpt.set_connection_string(<span class="tok-str">'Data Source=/path/to/data.db'</span>)
-rpt.set_parameter(<span class="tok-str">'StartDate'</span>, <span class="tok-str">'2026-01-01'</span>)
-
-<span class="tok-cm"># 保存到磁盘</span>
-rpt.export(<span class="tok-str">'pdf'</span>, <span class="tok-str">'/tmp/output.pdf'</span>)
-
-<span class="tok-cm"># 或在内存中获取字节(例如用于 Rails 控制器)</span>
-data = rpt.export_to_memory(<span class="tok-str">'pdf'</span>)
-send_data data, type: <span class="tok-str">'application/pdf'</span>, disposition: <span class="tok-str">'inline'</span></pre>
-  </div>
-
-  <hr class="docs-rule" id="aot">
-
-  <div class="docs-section">
-    <h2 class="docs-h2">ReportAot —— AOT 二进制</h2>
-    <p class="docs-p">与 <code>Report</code> 使用相同的 API,但指向自包含的二进制文件。无需 .NET 运行时。可解锁额外的导出格式(<code>xlsx_table</code>、<code>tifb</code>、<code>mht</code>)。</p>
-    <pre><span class="tok-kw">require</span> <span class="tok-str">'majorsilence_reporting/report_aot'</span>
-
-rpt = ReportAot.new(<span class="tok-str">'/path/to/report.rdl'</span>, <span class="tok-str">'/path/to/RdlCmd'</span>)
-rpt.set_connection_string(<span class="tok-str">'Data Source=/path/to/data.db'</span>)
-
-data = rpt.export_to_memory(<span class="tok-str">'xlsx_table'</span>)
-
-<span class="tok-cm"># 在 Rack/Sinatra 响应中:</span>
-[<span class="tok-num">200</span>, { <span class="tok-str">'Content-Type'</span> => <span class="tok-str">'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'</span> }, [data]]</pre>
+    <p class="docs-p">安装您需要的 gem。如果不指定版本也不加 <code>--pre</code>,RubyGems 会安装最新的 26.x 稳定版。</p>
+    <pre><span class="tok-cm"># 两个 gem 都是预发布版:请固定版本号(或加 --pre)</span>
+gem install majorsilence_reporting -v 27.0.0.alpha.16
+gem install majorsilence_pdf -v 27.0.0.alpha.16</pre>
+    <p class="docs-p">或写入 <code>Gemfile</code>:</p>
+    <pre>gem <span class="tok-str">'majorsilence_reporting'</span>, <span class="tok-str">'27.0.0.alpha.16'</span>
+gem <span class="tok-str">'majorsilence_pdf'</span>, <span class="tok-str">'27.0.0.alpha.16'</span></pre>
+    <p class="docs-p">Bundler 可能选择比 Ruby 自带版本更新的 <code>fiddle</code> 并进行编译。在精简的 Linux 镜像上,请先安装编译工具:</p>
+    <pre>sudo apt-get install -y build-essential libffi-dev</pre>
   </div>
 
   <hr class="docs-rule" id="native">
 
   <div class="docs-section">
-    <h2 class="docs-h2">ReportNative —— Fiddle FFI</h2>
-    <p class="docs-p">通过内置的 <code>Fiddle</code> 库将 <code>librdlnative.so</code> 直接加载到 Ruby 进程中。不会启动任何子进程。</p>
-    <pre><span class="tok-kw">require</span> <span class="tok-str">'majorsilence_reporting/report_native'</span>
+    <h2 class="docs-h2">原生库</h2>
+    <p class="docs-p">gem 中不包含原生库。请从 <a href="https://github.com/majorsilence/Reporting/releases/tag/v27.0.0-alpha.16">v27.0.0-alpha.16 发布页</a>下载与 gem 版本一致的文件。完整的文件名为 <code>27.0.0-alpha.16-majorsilence-reporting-rdlnative-&lt;平台&gt;.zip</code> 和 <code>27.0.0-alpha.16-majorsilence-pdfnative-&lt;平台&gt;.zip</code>。</p>
+    <table class="api-table">
+      <thead><tr><th>平台</th><th>Zip</th><th>目录</th><th>库文件</th></tr></thead>
+      <tbody>
+        <tr><td>Linux x64</td><td><code>…rdlnative-linux-x64.zip</code><br><code>…pdfnative-linux-x64.zip</code></td><td><code>linux-x64/publish/</code></td><td><code>rdlnative.so</code><br><code>pdfnative.so</code></td></tr>
+        <tr><td>Linux arm64</td><td><code>…rdlnative-linux-arm64.zip</code><br><code>…pdfnative-linux-arm64.zip</code></td><td><code>linux-arm64/publish/</code></td><td><code>rdlnative.so</code><br><code>pdfnative.so</code></td></tr>
+        <tr><td>macOS</td><td><code>…rdlnative-osx.zip</code><br><code>…pdfnative-osx.zip</code></td><td><code>osx-arm64/publish/</code><br><code>osx-x64/publish/</code></td><td><code>rdlnative.dylib</code><br><code>pdfnative.dylib</code></td></tr>
+        <tr><td>Windows x64</td><td><code>…rdlnative-windows-x64.zip</code><br><code>…pdfnative-windows-x64.zip</code></td><td><code>win-x64/publish/</code></td><td><code>rdlnative.dll</code><br><code>pdfnative.dll</code></td></tr>
+        <tr><td>Windows arm64</td><td><code>…rdlnative-windows-arm64.zip</code><br><code>…pdfnative-windows-arm64.zip</code></td><td><code>win-arm64/publish/</code></td><td><code>rdlnative.dll</code><br><code>pdfnative.dll</code></td></tr>
+      </tbody>
+    </table>
+    <p class="docs-p">在各 zip 包内,这些目录位于 <code>majorsilence-reporting-rdlnative/</code> 或 <code>majorsilence-pdfnative/</code> 之下。文件名没有 <code>lib</code> 前缀。请将 <code>publish</code> 目录中的所有文件放在一起。在 Linux x64 上:</p>
+    <pre>B=https://github.com/majorsilence/Reporting/releases/download/v27.0.0-alpha.16
 
-<span class="tok-cm"># 启动时只加载一次。会预加载相关的 .so/.dylib 文件并设置 RDLNATIVE_LIB_DIR。</span>
-lib = RdlLibrary.load(<span class="tok-str">'/path/to/librdlnative.so'</span>)
+<span class="tok-cm"># 报表生成</span>
+curl -LO $B/27.0.0-alpha.16-majorsilence-reporting-rdlnative-linux-x64.zip
+unzip 27.0.0-alpha.16-majorsilence-reporting-rdlnative-linux-x64.zip -d native
+export RDLNATIVE_LIB=$PWD/native/majorsilence-reporting-rdlnative/linux-x64/publish/rdlnative.so
 
-rpt = ReportNative.new(lib, <span class="tok-str">'/path/to/report.rdl'</span>)
-rpt.set_connection_string(<span class="tok-str">'Data Source=/path/to/data.db'</span>)
-
-data = rpt.export_to_memory(<span class="tok-str">'pdf'</span>)   <span class="tok-cm"># 返回二进制 String</span></pre>
-
-    <div class="docs-note">
-      <code>LD_LIBRARY_PATH</code> 必须在 Ruby 启动前就包含原生库所在目录。<code>RdlLibrary.load()</code> 会设置 <code>ENV['RDLNATIVE_LIB_DIR']</code> 并通过 <code>Fiddle.dlopen</code> 预加载相关库,但无法为正在运行的进程追溯性地更新 <code>LD_LIBRARY_PATH</code>。
-    </div>
+<span class="tok-cm"># PDF 创建</span>
+curl -LO $B/27.0.0-alpha.16-majorsilence-pdfnative-linux-x64.zip
+unzip 27.0.0-alpha.16-majorsilence-pdfnative-linux-x64.zip -d native
+export PDFNATIVE_LIB=$PWD/native/majorsilence-pdfnative/linux-x64/publish/pdfnative.so</pre>
+    <p class="docs-p">将库文件的完整路径传给 <code>RdlLibrary.load</code> 或 <code>PdfLibrary.load</code>。无需设置 <code>LD_LIBRARY_PATH</code>。上面的变量只是示例采用的约定。</p>
   </div>
 
-  <hr class="docs-rule" id="api">
+  <hr class="docs-rule" id="requirements">
 
   <div class="docs-section">
-    <h2 class="docs-h2">核心 API</h2>
-    <p class="docs-p">三个类共享同一接口:</p>
+    <h2 class="docs-h2">环境要求</h2>
+    <p class="docs-p">需要 Ruby 3.0 或更高版本。Linux 库基于 glibc 构建(没有 musl 版本,因此不支持 Alpine),最低版本要求如下:</p>
+    <table class="api-table">
+      <thead><tr><th>库文件</th><th>x64</th><th>arm64</th></tr></thead>
+      <tbody>
+        <tr><td>rdlnative</td><td>glibc 2.43 (Ubuntu 26.04)</td><td>glibc 2.38 (Ubuntu 24.04, Debian 13)</td></tr>
+        <tr><td>pdfnative</td><td>glibc 2.34 (Ubuntu 22.04, Debian 12)</td><td>glibc 2.34</td></tr>
+      </tbody>
+    </table>
+    <div class="docs-note">
+      在此预发布版中,x64 报表库无法在 Ubuntu 24.04、Debian 13 以及基于 Debian 13 的官方 <code>ruby</code> Docker 镜像上加载。请使用更新的发行版,例如 Ubuntu 26.04。
+    </div>
+    <p class="docs-p">Linux 软件包:两个库都需要 ICU,报表库还需要 fontconfig。在 Debian 13 上,ICU 软件包为 <code>libicu76</code>。</p>
+    <pre><span class="tok-cm"># Ubuntu 26.04</span>
+sudo apt-get install -y libicu78 libfontconfig1</pre>
+    <p class="docs-p">字体:在没有安装字体的服务器上,拉丁文本的报表也能生成,使用内置的 Liberation Sans 作为后备字体。请安装报表中指定的字体以及其他文字所需的字体。PDF 库内置的 Helvetica、Times-Roman 和 Courier 仅覆盖 Windows-1252;其他字符需要 TrueType 字体文件。</p>
+    <p class="docs-p">本页示例在 Linux x64 上运行过。macOS 和 Windows 库已发布,但未针对本页进行验证。</p>
+  </div>
+
+  <hr class="docs-rule" id="reports">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">生成报表</h2>
+    <p class="docs-p">示例使用主仓库中的示例报表。请在其 <code>Examples</code> 目录中运行。</p>
+    <pre><span class="tok-cm"># 示例使用的报表和数据库</span>
+git clone --depth 1 --branch v27.0.0-alpha.16 https://github.com/majorsilence/Reporting.git
+cd Reporting/Examples</pre>
+    <h3 class="docs-h3">第一个报表</h3>
+    <pre><span class="tok-kw">require</span> <span class="tok-str">'majorsilence_reporting'</span>
+
+<span class="tok-cm"># 每个进程只加载一次,并复用结果。</span>
+RDL = RdlLibrary.load(ENV.fetch(<span class="tok-str">'RDLNATIVE_LIB'</span>))
+
+report = ReportNative.new(RDL, <span class="tok-str">'SqliteExamples/SimpleTest1.rdl'</span>)
+report.set_connection_string(<span class="tok-str">"Data Source=#{File.expand_path('northwindEF.db')}"</span>)
+
+<span class="tok-cm"># 写入文件</span>
+report.export(<span class="tok-str">'pdf'</span>, <span class="tok-str">'employees.pdf'</span>)
+
+<span class="tok-cm"># 或者获取字节(二进制 String),例如作为 HTTP 响应发送</span>
+pdf = report.export_to_memory(<span class="tok-str">'pdf'</span>)
+puts <span class="tok-str">"#{pdf.bytesize} bytes"</span></pre>
+    <h3 class="docs-h3">导出格式</h3>
+    <pre><span class="tok-kw">require</span> <span class="tok-str">'majorsilence_reporting'</span>
+
+RDL = RdlLibrary.load(ENV.fetch(<span class="tok-str">'RDLNATIVE_LIB'</span>))
+
+report = ReportNative.new(RDL, <span class="tok-str">'SqliteExamples/SimpleTest1.rdl'</span>)
+report.set_connection_string(<span class="tok-str">"Data Source=#{File.expand_path('northwindEF.db')}"</span>)
+
+%w[pdf xlsx csv html xml rtf].each <span class="tok-kw">do</span> |format|
+  report.export(format, <span class="tok-str">"employees.#{format}"</span>)
+<span class="tok-kw">end</span>
+
+<span class="tok-cm"># export_to_memory 始终返回二进制;文本格式需自行标记为 UTF-8</span>
+csv = report.export_to_memory(<span class="tok-str">'csv'</span>).force_encoding(<span class="tok-str">'UTF-8'</span>)
+puts csv.lines.first(3)</pre>
+    <table class="api-table">
+      <thead><tr><th>格式</th><th>输出</th></tr></thead>
+      <tbody>
+        <tr><td><code>pdf</code></td><td>PDF</td></tr>
+        <tr><td><code>csv</code></td><td>CSV</td></tr>
+        <tr><td><code>xlsx</code></td><td>Excel 工作簿</td></tr>
+        <tr><td><code>xlsx_table</code></td><td>Excel,仅表格数据</td></tr>
+        <tr><td><code>xml</code></td><td>XML</td></tr>
+        <tr><td><code>html</code></td><td>HTML</td></tr>
+        <tr><td><code>mht</code></td><td>MHTML</td></tr>
+        <tr><td><code>rtf</code></td><td>RTF</td></tr>
+        <tr><td><code>tif</code></td><td>彩色 TIFF(文件可能非常大)</td></tr>
+        <tr><td><code>tifb</code></td><td>黑白 TIFF</td></tr>
+      </tbody>
+    </table>
+    <p class="docs-p">任何其他字符串(包括 <code>docx</code>、<code>pptx</code> 和 <code>svg</code>)都会生成 PDF,且不给出提示。</p>
+    <h3 class="docs-h3">参数</h3>
+    <pre><span class="tok-kw">require</span> <span class="tok-str">'majorsilence_reporting'</span>
+
+RDL = RdlLibrary.load(ENV.fetch(<span class="tok-str">'RDLNATIVE_LIB'</span>))
+
+report = ReportNative.new(RDL, <span class="tok-str">'SqliteExamples/SimpleTest3WithParameters.rdl'</span>)
+report.set_connection_string(<span class="tok-str">"Data Source=#{File.expand_path('northwindEF.db')}"</span>)
+
+<span class="tok-cm"># 名称对应 RDL 中的 &lt;ReportParameter Name="..."&gt;;值必须是 String</span>
+report.set_parameter(<span class="tok-str">'TestParam1'</span>, <span class="tok-str">'I am a parameter value.'</span>)
+report.set_parameter(<span class="tok-str">'TestParam2'</span>, 42.to_s)
+
+report.export(<span class="tok-str">'pdf'</span>, <span class="tok-str">'parameters.pdf'</span>)</pre>
+    <p class="docs-p">未知的参数名会被忽略,缺少参数值也不一定报错,因此请在应用程序中校验输入。</p>
+    <h3 class="docs-h3">由代码提供数据</h3>
+    <pre><span class="tok-kw">require</span> <span class="tok-str">'majorsilence_reporting'</span>
+
+RDL = RdlLibrary.load(ENV.fetch(<span class="tok-str">'RDLNATIVE_LIB'</span>))
+
+<span class="tok-cm"># 数据行可以来自任何地方:ActiveRecord、API、CSV 文件</span>
+rows = [
+  { <span class="tok-str">'Product'</span> =&gt; <span class="tok-str">'Chai'</span>,  <span class="tok-str">'Region'</span> =&gt; <span class="tok-str">'North America'</span>, <span class="tok-str">'Amount'</span> =&gt; 1250.00, <span class="tok-str">'Quantity'</span> =&gt; 50 },
+  { <span class="tok-str">'Product'</span> =&gt; <span class="tok-str">'Chang'</span>, <span class="tok-str">'Region'</span> =&gt; <span class="tok-str">'Europe'</span>,        <span class="tok-str">'Amount'</span> =&gt; 980.50,  <span class="tok-str">'Quantity'</span> =&gt; 42 },
+  { <span class="tok-str">'Product'</span> =&gt; <span class="tok-str">'Tofu'</span>,  <span class="tok-str">'Region'</span> =&gt; <span class="tok-str">'Asia Pacific'</span>,  <span class="tok-str">'Amount'</span> =&gt; 560.00,  <span class="tok-str">'Quantity'</span> =&gt; 40 }
+]
+
+report = ReportNative.new(RDL, <span class="tok-str">'SetDataFromCode/SalesReport.rdl'</span>)
+report.add_data(<span class="tok-str">'Data'</span>, rows) <span class="tok-cm"># 'Data' 是 RDL 中的 &lt;DataSet Name="..."&gt;</span>
+
+report.export(<span class="tok-str">'pdf'</span>, <span class="tok-str">'sales.pdf'</span>)
+puts report.export_to_memory(<span class="tok-str">'csv'</span>).force_encoding(<span class="tok-str">'UTF-8'</span>)</pre>
+    <p class="docs-p">无需数据库或连接字符串。第一行的键决定列,与字段名匹配时不区分大小写;值通过 <code>to_s</code> 转换。省略的字段显示为空白,未知的数据集名称会被忽略。如果传入空数组,则不会注入任何数据,报表将执行自身的查询。</p>
+    <h3 class="docs-h3">连接字符串</h3>
+    <p class="docs-p"><code>set_connection_string</code> 替换报表中保存的连接字符串;不调用时使用报表中的值。数据库类型由报表的 <code>&lt;DataProvider&gt;</code> 决定。库中包含 <code>Microsoft.Data.Sqlite</code>、<code>Microsoft.Data.SqlClient</code>(SQL Server)、<code>PostgreSQL</code>、<code>MySqlConnector</code> 和 <code>MySQL.NET</code>;本页仅运行过 SQLite。SQLite 相对路径以 Ruby 进程的工作目录为基准解析。</p>
+    <div class="docs-note">
+      无法打开数据库时不一定会报错:指向不存在目录的 SQLite 路径生成了只有表头、没有数据行的报表。渲染前请检查路径。
+    </div>
+    <h3 class="docs-h3">Web 服务器、线程与 fork</h3>
+    <p class="docs-p">每个进程只加载一次库,并为每个请求创建新的 <code>ReportNative</code>。测试中多线程并发渲染工作正常;但“最近一次错误”消息是共享的,因此并发时异常中的文字可能来自另一个线程。不要在 fork 之前加载报表库:fork 出的子进程在渲染时会挂起。使用 Puma 集群模式、Unicorn 或类似服务器时,请在每个 worker 内调用 <code>RdlLibrary.load</code>。</p>
+  </div>
+
+  <hr class="docs-rule" id="report-api">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">报表 API</h2>
     <table class="api-table">
       <thead><tr><th>方法</th><th>说明</th></tr></thead>
       <tbody>
-        <tr><td>set_connection_string(cs)</td><td>设置数据库连接字符串。需在 <code>export</code> 之前调用。</td></tr>
-        <tr><td>set_parameter(name, value)</td><td>设置一个具名报表参数。两个参数均为字符串。可根据需要多次调用。</td></tr>
-        <tr><td>export(type, path)</td><td>渲染报表并将输出写入磁盘上的 <code>path</code>。</td></tr>
-        <tr><td>export_to_memory(type)</td><td>渲染并以二进制 <code>String</code>(二进制格式)或 UTF-8 <code>String</code>(如 CSV、XML、HTML 等文本格式)形式返回输出。</td></tr>
+        <tr><td>RdlLibrary.load(path)</td><td>加载报表库;返回值传给 <code>ReportNative.new</code>。</td></tr>
+        <tr><td>ReportNative.new(lib, rdl_path)</td><td>要渲染的报表定义。</td></tr>
+        <tr><td>set_connection_string(cs)</td><td>覆盖连接字符串。</td></tr>
+        <tr><td>set_parameter(name, value)</td><td>设置报表参数(String)。</td></tr>
+        <tr><td>add_data(dataset, rows)</td><td>以哈希数组的形式提供数据行。</td></tr>
+        <tr><td>export(format, path)</td><td>渲染到文件。</td></tr>
+        <tr><td>export_to_memory(format)</td><td>渲染并返回二进制 <code>String</code>。</td></tr>
       </tbody>
     </table>
   </div>
 
-  <hr class="docs-rule" id="add-data">
+  <hr class="docs-rule" id="pdf">
 
   <div class="docs-section">
-    <h2 class="docs-h2">内存数据集</h2>
-    <p class="docs-p"><code>ReportNative</code> 支持通过 <code>add_data()</code> 完全在内存中提供数据——无需数据库连接。传入数据集名称和一个由哈希组成的数组,其中每个值都是字符串。</p>
-    <pre>rpt.add_data(<span class="tok-str">'SalesData'</span>, [
-  { <span class="tok-str">'Product'</span> => <span class="tok-str">'PDF Library Pro'</span>,  <span class="tok-str">'Revenue'</span> => <span class="tok-str">'1200.00'</span>, <span class="tok-str">'Units'</span> => <span class="tok-str">'3'</span> },
-  { <span class="tok-str">'Product'</span> => <span class="tok-str">'Report Designer'</span>,   <span class="tok-str">'Revenue'</span> => <span class="tok-str">'250.00'</span>,  <span class="tok-str">'Units'</span> => <span class="tok-str">'1'</span> },
-  { <span class="tok-str">'Product'</span> => <span class="tok-str">'Support (12 mo.)'</span>,  <span class="tok-str">'Revenue'</span> => <span class="tok-str">'500.00'</span>,  <span class="tok-str">'Units'</span> => <span class="tok-str">'1'</span> },
-])
+    <h2 class="docs-h2">创建 PDF</h2>
+    <p class="docs-p"><code>majorsilence_pdf</code> 直接绘制页面,不涉及报表文件。坐标以磅为单位,从左上角起算。在 <code>draw_text</code> 中,y 是文本基线。</p>
+    <h3 class="docs-h3">文本与表格</h3>
+    <pre><span class="tok-kw">require</span> <span class="tok-str">'majorsilence_pdf'</span>
 
-data = rpt.export_to_memory(<span class="tok-str">'pdf'</span>)</pre>
-    <div class="docs-note">
-      <code>add_data()</code> 仅在 <code>ReportNative</code> 上可用,<code>Report</code> 和 <code>ReportAot</code> 均不支持。所有字段值都必须是字符串。数据集名称必须与 <code>.rdl</code> 文件中定义的数据集匹配。
-    </div>
+<span class="tok-cm"># 每个进程只加载一次,并复用结果。</span>
+PDF = PdfLibrary.load(ENV.fetch(<span class="tok-str">'PDFNATIVE_LIB'</span>))
+
+doc = PdfDocument.new(PDF)
+doc.set_title(<span class="tok-str">'Hello'</span>).set_author(<span class="tok-str">'My App'</span>)
+
+page = doc.add_page(*PAGE_A4) <span class="tok-cm"># 单位为磅,原点在左上角</span>
+
+heading = PdfStyle.new(PDF).set_size(24).set_bold.set_color(26, 86, 160)
+page.draw_text(<span class="tok-str">'Hello, PDF!'</span>, 72, 80, heading.handle)
+heading.close
+
+body = PdfStyle.new(PDF).set_size(12)
+text = <span class="tok-str">'Text in a box wraps at word boundaries. '</span> * 6
+used = page.draw_textbox(text, 72, 100, 450, 80, body.handle)
+warn <span class="tok-str">'text did not fit in the box'</span> <span class="tok-kw">if</span> used &lt; text.length
+body.close
+
+table = PdfTable.new(PDF, [180, 80, 100])
+table.set_header_bg(26, 86, 160)
+     .set_alternate_bg(240, 245, 252)
+     .set_border(200, 200, 200, 0.5)
+     .set_cell_padding(5)
+     .add_row(<span class="tok-str">'Product'</span>, <span class="tok-str">'Qty'</span>, <span class="tok-str">'Total'</span>)
+     .add_row(<span class="tok-str">'Chai'</span>, 3, <span class="tok-str">'$54.00'</span>)
+     .add_row(<span class="tok-str">'Chang'</span>, 1, <span class="tok-str">'$19.00'</span>)
+page.draw_table(table.handle, 72, 200)
+table.close
+
+page.close
+doc.save(<span class="tok-str">'hello.pdf'</span>)
+bytes = doc.save_to_memory <span class="tok-cm"># 或者保留在内存中</span>
+doc.close
+puts <span class="tok-str">"#{bytes.bytesize} bytes"</span></pre>
+    <p class="docs-p"><code>draw_textbox</code> 返回放得下的字符数。表格不会自动换页:请自行拆分较长的数据,并为每一部分调用 <code>add_page</code>。</p>
+    <h3 class="docs-h3">字体、图形、图片与链接</h3>
+    <pre><span class="tok-kw">require</span> <span class="tok-str">'majorsilence_pdf'</span>
+
+PDF = PdfLibrary.load(ENV.fetch(<span class="tok-str">'PDFNATIVE_LIB'</span>))
+
+doc = PdfDocument.new(PDF)
+page = doc.add_page(*PAGE_LETTER)
+
+<span class="tok-cm"># Windows-1252 之外的字符需要 TrueType 字体</span>
+font = ENV.fetch(<span class="tok-str">'FONT_FILE'</span>, <span class="tok-str">'/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'</span>)
+unicode = PdfStyle.new(PDF).set_font_file(font).set_size(14)
+page.draw_text(<span class="tok-str">'Ελληνικά, Русский'</span>, 72, 80, unicode.handle)
+unicode.close
+
+page.draw_rect(72, 100, 200, 60, fill_rgb: [240, 245, 252], stroke_rgb: [26, 86, 160])
+page.draw_ellipse(300, 100, 60, 60, fill_rgb: [255, 200, 0])
+page.draw_line(72, 180, 540, 180, r: 128, g: 128, b: 128, width: 0.5)
+
+<span class="tok-cm"># 彩色 JPEG:传入 0, 0 即从文件读取像素尺寸</span>
+jpeg = File.binread(ENV.fetch(<span class="tok-str">'JPEG_FILE'</span>, <span class="tok-str">'photo.jpg'</span>))
+page.draw_image(jpeg, 0, 0, 72, 200, 150, 100, is_jpeg: true)
+
+page.draw_text(<span class="tok-str">'majorsilence.com'</span>, 72, 330)
+page.add_link(72, 318, 100, 16, <span class="tok-str">'https://majorsilence.com'</span>)
+page.close
+
+doc.save(<span class="tok-str">'graphics.pdf'</span>)
+doc.close</pre>
+    <p class="docs-p">此示例需要一个名为 <code>photo.jpg</code> 的彩色 JPEG;使用默认字体路径时还需要 <code>fonts-dejavu-core</code> 软件包。<code>draw_image</code> 接受三分量 JPEG 文件或原始 RGB24 字节,不支持 PNG。</p>
+    <h3 class="docs-h3">合并与密码保护</h3>
+    <pre><span class="tok-kw">require</span> <span class="tok-str">'majorsilence_pdf'</span>
+
+PDF = PdfLibrary.load(ENV.fetch(<span class="tok-str">'PDFNATIVE_LIB'</span>))
+
+<span class="tok-kw">def</span> one_page(title)
+  doc = PdfDocument.new(PDF)
+  page = doc.add_page(*PAGE_A4)
+  page.draw_text(title, 72, 80)
+  page.close
+  doc.save_to_memory
+<span class="tok-kw">ensure</span>
+  doc&amp;.close
+<span class="tok-kw">end</span>
+
+merger = PdfMerger.new(PDF)
+merger.add_bytes(one_page(<span class="tok-str">'Cover'</span>)).add_bytes(one_page(<span class="tok-str">'Appendix'</span>))
+merger.save(<span class="tok-str">'merged.pdf'</span>)
+merger.close
+
+<span class="tok-cm"># 密码保护(默认 AES-256)</span>
+doc = PdfDocument.new(PDF)
+doc.set_security(user_password: <span class="tok-str">'open-me'</span>, owner_password: <span class="tok-str">'change-me'</span>,
+                 permissions: PERM_PRINT | PERM_COPY_TEXT)
+page = doc.add_page
+page.draw_text(<span class="tok-str">'Confidential'</span>, 72, 80)
+page.close
+doc.save(<span class="tok-str">'protected.pdf'</span>)
+doc.close</pre>
   </div>
 
-  <hr class="docs-rule" id="formats">
+  <hr class="docs-rule" id="pdf-api">
 
   <div class="docs-section">
-    <h2 class="docs-h2">导出格式</h2>
+    <h2 class="docs-h2">PDF API</h2>
     <table class="api-table">
-      <thead><tr><th>格式字符串</th><th>输出</th><th>可用范围</th></tr></thead>
+      <thead><tr><th>类</th><th>方法</th></tr></thead>
       <tbody>
-        <tr><td><code>pdf</code></td><td>PDF</td><td>所有模式</td></tr>
-        <tr><td><code>csv</code></td><td>CSV 文本</td><td>所有模式</td></tr>
-        <tr><td><code>xlsx</code></td><td>Excel 工作簿</td><td>所有模式</td></tr>
-        <tr><td><code>xml</code></td><td>XML 数据</td><td>所有模式</td></tr>
-        <tr><td><code>rtf</code></td><td>Rich Text Format</td><td>所有模式</td></tr>
-        <tr><td><code>tif</code></td><td>TIFF 图像(彩色)</td><td>所有模式</td></tr>
-        <tr><td><code>html</code></td><td>HTML</td><td>所有模式</td></tr>
-        <tr><td><code>xlsx_table</code></td><td>Excel(表格样式)</td><td>仅 ReportAot + ReportNative</td></tr>
-        <tr><td><code>tifb</code></td><td>TIFF 图像(黑白)</td><td>仅 ReportAot + ReportNative</td></tr>
-        <tr><td><code>mht</code></td><td>MHTML 网页存档</td><td>仅 ReportAot + ReportNative</td></tr>
+        <tr><td>PdfDocument</td><td><code>set_title</code>, <code>set_author</code>, <code>set_subject</code>, <code>set_creator</code>, <code>set_security</code>, <code>add_page</code>, <code>save</code>, <code>save_to_memory</code>, <code>close</code></td></tr>
+        <tr><td>PdfCanvas</td><td><code>draw_text</code>, <code>draw_textbox</code>, <code>draw_line</code>, <code>draw_rect</code>, <code>draw_ellipse</code>, <code>draw_image</code>, <code>draw_table</code>, <code>add_link</code>, <code>close</code></td></tr>
+        <tr><td>PdfStyle</td><td><code>set_font_family</code>, <code>set_font_file</code>, <code>set_size</code>, <code>set_color</code>, <code>set_bold</code>, <code>set_italic</code>, <code>set_alignment</code>, <code>set_decoration</code>, <code>close</code></td></tr>
+        <tr><td>PdfTable</td><td><code>set_header_bg</code>, <code>set_alternate_bg</code>, <code>set_border</code>, <code>set_cell_padding</code>, <code>add_row</code>, <code>close</code></td></tr>
+        <tr><td>PdfMerger</td><td><code>add_bytes</code>, <code>save</code>, <code>save_to_memory</code>, <code>close</code></td></tr>
       </tbody>
     </table>
+    <p class="docs-p">页面尺寸:<code>PAGE_A3</code>、<code>PAGE_A4</code>、<code>PAGE_A5</code>、<code>PAGE_LETTER</code>、<code>PAGE_LEGAL</code>、<code>PAGE_TABLOID</code>。对齐方式:<code>ALIGN_LEFT</code>、<code>ALIGN_CENTER</code>、<code>ALIGN_RIGHT</code>。</p>
   </div>
+
+  <hr class="docs-rule" id="errors">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">常见错误</h2>
+    <p class="docs-p">引擎出错时抛出 <code>RuntimeError</code>,原因包含在消息中。</p>
+    <h3 class="docs-h3"><code>version `GLIBC_2.43' not found</code></h3>
+    <p class="docs-p">Linux 发行版版本过旧,无法使用该库;参见<a href="#requirements">环境要求</a>。</p>
+    <h3 class="docs-h3"><code>Couldn't find a valid ICU package installed on the system</code></h3>
+    <p class="docs-p">请安装 ICU。此时 Ruby 进程会被终止,<code>rescue</code> 无法捕获。如果不需要按区域设置进行格式化,也可以在启动 Ruby 之前设置以下变量:</p>
+    <pre>export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1</pre>
+    <h3 class="docs-h3"><code>Unable to load shared library 'libSkiaSharp' or one of its dependencies</code></h3>
+    <p class="docs-p">安装 <code>libfontconfig1</code>,并将 <code>publish</code> 目录中的所有文件与库放在一起。</p>
+    <h3 class="docs-h3"><code>Fiddle::DLError: … cannot open shared object file</code></h3>
+    <p class="docs-p">传给 <code>load</code> 的路径不正确。文件名是 <code>rdlnative.so</code> 或 <code>pdfnative.so</code>,没有 <code>lib</code> 前缀。</p>
+    <h3 class="docs-h3"><code>FileNotFoundException: Could not find file</code></h3>
+    <p class="docs-p">报表路径不正确。该错误在导出时报告,而不是在 <code>ReportNative.new</code> 时。</p>
+    <h3 class="docs-h3"><code>SqliteException: SQLite Error 1: 'no such table: …'</code></h3>
+    <p class="docs-p">连接字符串指向了错误的文件(SQLite 会创建一个空文件),或者 <code>add_data</code> 收到的是空数组。</p>
+    <h3 class="docs-h3"><code>undefined method `encode' for an instance of Integer</code></h3>
+    <p class="docs-p">向 <code>set_parameter</code> 传入 String,例如 <code>value.to_s</code>。</p>
+    <h3 class="docs-h3"><code>cannot be rendered with the standard font 'Helvetica'</code></h3>
+    <p class="docs-p">文本包含 Windows-1252 之外的字符。请用 <code>set_font_file</code> 指定包含这些字符的 TrueType 字体。</p>
+    <h3 class="docs-h3"><code>unsupported JPEG: 1 colour components (need 3)</code></h3>
+    <p class="docs-p">请将灰度或 CMYK 图片转换为彩色(RGB)JPEG。</p>
+  </div>
+
+  <hr class="docs-rule" id="links">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">链接</h2>
+    <ul class="docs-p">
+      <li><a href="https://rubygems.org/gems/majorsilence_reporting">majorsilence_reporting (RubyGems)</a></li>
+      <li><a href="https://rubygems.org/gems/majorsilence_pdf">majorsilence_pdf (RubyGems)</a></li>
+      <li><a href="https://github.com/majorsilence/reporting-ruby">majorsilence/reporting-ruby</a></li>
+      <li><a href="https://github.com/majorsilence/pdf-ruby">majorsilence/pdf-ruby</a></li>
+      <li><a href="https://github.com/majorsilence/Reporting/releases/tag/v27.0.0-alpha.16">原生库(v27.0.0-alpha.16 发布版)</a></li>
+      <li><a href="https://github.com/majorsilence/Reporting/tree/v27.0.0-alpha.16/Examples">示例报表</a></li>
+      <li><a href="https://github.com/majorsilence/Reporting">majorsilence/Reporting</a></li>
+    </ul>
+  </div>
+
 </div>

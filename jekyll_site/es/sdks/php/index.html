@@ -2,7 +2,7 @@
 layout: default
 lang: es
 title: "SDK de PHP"
-description: "Usa Majorsilence Reporting desde PHP — subproceso, binario AOT o modo nativo PHP FFI."
+description: "Genera informes RDL y crea documentos PDF desde PHP con Majorsilence Reporting y Majorsilence PDF 27.x (versión preliminar) mediante PHP FFI."
 ---
 
 <style>
@@ -173,26 +173,34 @@ description: "Usa Majorsilence Reporting desde PHP — subproceso, binario AOT o
     color: var(--ink-soft);
     margin-bottom: 16px;
   }
+  .err-table td:first-child { white-space: normal; }
+  .api-table pre { margin: 0; }
 </style>
 
 <div class="docs-wrap">
   <a href="{{ '/es/sdks/' | relative_url }}" class="docs-back">← SDKs</a>
 
   <div class="docs-eyebrow">SDK de PHP</div>
-  <h1 class="docs-title">majorsilence/reporting</h1>
-  <p class="docs-lead">Genera informes RDL en PDF, Excel, CSV y más desde PHP — vía subproceso, un binario AOT, o FFI de PHP en proceso. PHP 8.1+. Sin dependencias de Composer en tiempo de ejecución.</p>
+  <h1 class="docs-title">Informes y PDF para PHP</h1>
+  <p class="docs-lead"><code>majorsilence/reporting</code> convierte archivos de informe RDL en PDF, Excel, CSV, HTML y más. <code>majorsilence/pdf</code> crea documentos PDF desde código. Ambos cargan una biblioteca nativa en su proceso PHP mediante la extensión FFI.</p>
+
+  <div class="docs-note"><strong>Esta página documenta la versión 27.x, que por ahora es preliminar</strong> (<code>27.0.0-alpha.16</code>). Los detalles pueden cambiar antes de la versión final.</div>
 
   <div class="docs-toc">
     <div class="docs-toc-title">En esta página</div>
     <ol>
       <li><a href="#install">Instalación</a></li>
-      <li><a href="#modes">Modos de integración</a></li>
-      <li><a href="#report">Report (subproceso)</a></li>
-      <li><a href="#aot">ReportAot (binario AOT)</a></li>
-      <li><a href="#native">ReportNative (FFI)</a></li>
-      <li><a href="#api">API principal</a></li>
-      <li><a href="#add-data">Conjuntos de datos en memoria</a></li>
+      <li><a href="#requirements">Requisitos</a></li>
+      <li><a href="#native">Bibliotecas nativas</a></li>
+      <li><a href="#report">Generar un informe</a></li>
+      <li><a href="#add-data">Datos desde código PHP</a></li>
+      <li><a href="#database">Base de datos y parámetros</a></li>
       <li><a href="#formats">Formatos de exportación</a></li>
+      <li><a href="#api">API</a></li>
+      <li><a href="#web">Aplicaciones web</a></li>
+      <li><a href="#pdf">Crear documentos PDF</a></li>
+      <li><a href="#errors">Errores comunes</a></li>
+      <li><a href="#source">Código fuente</a></li>
     </ol>
   </div>
 
@@ -200,122 +208,122 @@ description: "Usa Majorsilence Reporting desde PHP — subproceso, binario AOT o
 
   <div class="docs-section">
     <h2 class="docs-h2">Instalación</h2>
-    <p class="docs-p">Instala vía Composer (se requiere PHP 8.1+):</p>
-    <pre>composer require majorsilence/reporting</pre>
-    <p class="docs-p">O clona el repositorio e incluye el autoloader manualmente:</p>
-    <pre><span class="tok-kw">require_once</span> <span class="tok-str">__DIR__</span> . <span class="tok-str">'/vendor/autoload.php'</span>;</pre>
-    <p class="docs-p">Sin dependencias de Composer en tiempo de ejecución. El modo nativo FFI requiere además <code>ext-ffi</code> y <code>ffi.enable=true</code> en <code>php.ini</code>.</p>
+    <p class="docs-p">Packagist todavía no tiene estas versiones 27.x (<code>majorsilence/pdf</code> no figura allí), así que indique a Composer que lea los paquetes desde GitHub. Ejecute esto en el directorio de su proyecto. Para un solo paquete, añada solo su repositorio y requiera solo ese paquete.</p>
+    <pre>composer init -n    # solo si todavía no tiene composer.json
+composer config repositories.majorsilence-reporting '{"type": "vcs", "url": "https://github.com/majorsilence/reporting-php", "no-api": true}'
+composer config repositories.majorsilence-pdf '{"type": "vcs", "url": "https://github.com/majorsilence/pdf-php", "no-api": true}'
+composer require majorsilence/reporting:27.0.0-alpha.16 majorsilence/pdf:27.0.0-alpha.16</pre>
+    <p class="docs-p">Mantenga la versión exacta: es lo que permite a Composer aceptar una versión preliminar. <code>"no-api": true</code> hace que Composer clone con git, lo que evita el límite de GitHub para las peticiones anónimas a su API.</p>
   </div>
 
-  <hr class="docs-rule" id="modes">
+  <hr class="docs-rule" id="requirements">
 
   <div class="docs-section">
-    <h2 class="docs-h2">Modos de integración</h2>
+    <h2 class="docs-h2">Requisitos</h2>
+    <p class="docs-p">PHP 8.1 o posterior con la extensión FFI, Composer y git. En la línea de órdenes FFI funciona con la configuración predeterminada de PHP; con PHP-FPM u otro servidor web, defina <code>ffi.enable=true</code> en <code>php.ini</code>.</p>
     <table class="api-table">
-      <thead><tr><th>Clase</th><th>Mecanismo</th><th>Requisito</th></tr></thead>
+      <thead><tr><th>Biblioteca</th><th>Linux x64</th><th>Linux arm64</th></tr></thead>
       <tbody>
-        <tr><td>Report</td><td>Lanza <code>dotnet RdlCmd.dll</code> vía <code>proc_open</code>.</td><td>Runtime de .NET en el servidor.</td></tr>
-        <tr><td>ReportAot</td><td>Lanza un binario <code>RdlCmd</code> autocontenido compilado con AOT vía <code>proc_open</code>.</td><td>Binario AOT desplegado junto a la aplicación. No se necesita runtime de .NET.</td></tr>
-        <tr><td>ReportNative</td><td>Carga <code>librdlnative.so</code> en el proceso mediante FFI de PHP. Usa <code>RdlLibrary::load()</code> para obtener la instancia FFI.</td><td><code>ext-ffi</code>, <code>ffi.enable=true</code>, y la biblioteca nativa en <code>LD_LIBRARY_PATH</code>.</td></tr>
+        <tr><td><code>rdlnative</code> (informes)</td><td>glibc <strong>2.43</strong> o posterior (Ubuntu 26.04)</td><td>glibc 2.38 o posterior</td></tr>
+        <tr><td><code>pdfnative</code> (PDF)</td><td>glibc 2.34 o posterior</td><td>glibc 2.34 o posterior</td></tr>
       </tbody>
     </table>
-  </div>
-
-  <hr class="docs-rule" id="report">
-
-  <div class="docs-section">
-    <h2 class="docs-h2">Report — subproceso (dotnet)</h2>
-    <pre><span class="tok-kw">use</span> MajorsilenceReporting\Report;
-
-<span class="tok-kw">$rpt</span> = <span class="tok-kw">new</span> Report(
-    <span class="tok-str">'/path/to/report.rdl'</span>,
-    <span class="tok-str">'/path/to/RdlCmd.dll'</span>
-);
-<span class="tok-kw">$rpt</span>->set_connection_string(<span class="tok-str">'Data Source=/path/to/data.db'</span>);
-<span class="tok-kw">$rpt</span>->set_parameter(<span class="tok-str">'StartDate'</span>, <span class="tok-str">'2026-01-01'</span>);
-
-<span class="tok-cm">// Guardar en disco</span>
-<span class="tok-kw">$rpt</span>->export(<span class="tok-str">'pdf'</span>, <span class="tok-str">'/tmp/output.pdf'</span>);
-
-<span class="tok-cm">// O transmitir al navegador</span>
-<span class="tok-kw">$data</span> = <span class="tok-kw">$rpt</span>->export_to_memory(<span class="tok-str">'pdf'</span>);
-header(<span class="tok-str">'Content-Type: application/pdf'</span>);
-header(<span class="tok-str">'Content-Disposition: inline; filename="report.pdf"'</span>);
-<span class="tok-kw">echo</span> <span class="tok-kw">$data</span>;</pre>
-  </div>
-
-  <hr class="docs-rule" id="aot">
-
-  <div class="docs-section">
-    <h2 class="docs-h2">ReportAot — binario AOT</h2>
-    <p class="docs-p">Misma API que <code>Report</code>, pero apunta a un binario autocontenido. No se necesita runtime de .NET. También habilita formatos de exportación adicionales (<code>xlsx_table</code>, <code>tifb</code>, <code>mht</code>).</p>
-    <pre><span class="tok-kw">use</span> MajorsilenceReporting\ReportAot;
-
-<span class="tok-kw">$rpt</span> = <span class="tok-kw">new</span> ReportAot(
-    <span class="tok-str">'/path/to/report.rdl'</span>,
-    <span class="tok-str">'/path/to/RdlCmd'</span>   <span class="tok-cm">// binario autocontenido</span>
-);
-<span class="tok-kw">$rpt</span>->set_connection_string(<span class="tok-str">'Data Source=/path/to/data.db'</span>);
-
-<span class="tok-kw">$data</span> = <span class="tok-kw">$rpt</span>->export_to_memory(<span class="tok-str">'xlsx_table'</span>);
-header(<span class="tok-str">'Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'</span>);
-<span class="tok-kw">echo</span> <span class="tok-kw">$data</span>;</pre>
+    <p class="docs-p">Con <code>27.0.0-alpha.16</code>, la biblioteca de informes x64 no se carga en Ubuntu 24.04 ni en Debian 13. También necesita ICU (<code>libicu</code>); si no puede instalarlo, defina <code>DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1</code> para el proceso PHP. Los informes necesitan <code>fontconfig</code>, <code>freetype</code> y las fuentes que nombren (las fuentes Liberation sustituyen a Arial, Times New Roman y Courier New).</p>
+    <p class="docs-p">En Ubuntu 26.04, cuyos paquetes de PHP incluyen FFI:</p>
+    <pre>sudo apt-get update
+sudo apt-get install -y php-cli composer git unzip curl ca-certificates libfontconfig1 libfreetype6 fonts-liberation</pre>
+    <p class="docs-p">Las órdenes y los ejemplos se ejecutaron en Linux x64. No se probaron macOS, Windows ni Linux arm64.</p>
   </div>
 
   <hr class="docs-rule" id="native">
 
   <div class="docs-section">
-    <h2 class="docs-h2">ReportNative — PHP FFI</h2>
-    <p class="docs-p">Carga <code>librdlnative.so</code> directamente en el proceso de PHP mediante FFI. No se genera ningún proceso hijo. Requiere <code>ext-ffi</code> y <code>ffi.enable=true</code>.</p>
-    <pre><span class="tok-kw">use</span> MajorsilenceReporting\ReportNative;
-<span class="tok-kw">use</span> MajorsilenceReporting\RdlLibrary;
+    <h2 class="docs-h2">Bibliotecas nativas</h2>
+    <p class="docs-p">Descargue las bibliotecas de la <a href="https://github.com/majorsilence/Reporting/releases/tag/v27.0.0-alpha.16">versión v27.0.0-alpha.16</a>. Los nombres de los archivos son:</p>
+    <pre>27.0.0-alpha.16-majorsilence-reporting-rdlnative-&lt;platform&gt;.zip
+27.0.0-alpha.16-majorsilence-pdfnative-&lt;platform&gt;.zip
 
-<span class="tok-cm">// Cargar la biblioteca nativa una sola vez. Define RDLNATIVE_LIB_DIR automáticamente.</span>
-<span class="tok-kw">$lib</span> = RdlLibrary::load(<span class="tok-str">'/path/to/librdlnative.so'</span>);
-
-<span class="tok-kw">$rpt</span> = <span class="tok-kw">new</span> ReportNative(<span class="tok-kw">$lib</span>, <span class="tok-str">'/path/to/report.rdl'</span>);
-<span class="tok-kw">$rpt</span>->set_connection_string(<span class="tok-str">'Data Source=/path/to/data.db'</span>);
-
-<span class="tok-kw">$data</span> = <span class="tok-kw">$rpt</span>->export_to_memory(<span class="tok-str">'pdf'</span>);
-header(<span class="tok-str">'Content-Type: application/pdf'</span>);
-<span class="tok-kw">echo</span> <span class="tok-kw">$data</span>;</pre>
-
-    <div class="docs-note">
-      PHP FFI requiere <code>extension=ffi</code> y <code>ffi.enable=true</code> en <code>php.ini</code>. El directorio de la biblioteca nativa debe estar en <code>LD_LIBRARY_PATH</code> antes de que arranque PHP — <code>RdlLibrary::load()</code> define <code>RDLNATIVE_LIB_DIR</code> pero no puede actualizar retroactivamente <code>LD_LIBRARY_PATH</code> para el proceso en curso.
-    </div>
+&lt;platform&gt;: linux-x64, linux-arm64, osx, windows-x64, windows-arm64</pre>
+    <p class="docs-p">Para Linux x64:</p>
+    <pre>release=https://github.com/majorsilence/Reporting/releases/download/v27.0.0-alpha.16
+curl -fLO $release/27.0.0-alpha.16-majorsilence-reporting-rdlnative-linux-x64.zip
+curl -fLO $release/27.0.0-alpha.16-majorsilence-pdfnative-linux-x64.zip
+unzip -o 27.0.0-alpha.16-majorsilence-reporting-rdlnative-linux-x64.zip -d native
+unzip -o 27.0.0-alpha.16-majorsilence-pdfnative-linux-x64.zip -d native</pre>
+    <p class="docs-p">Así obtiene los dos archivos siguientes. No llevan el prefijo <code>lib</code> (<code>.dylib</code> en macOS, <code>.dll</code> en Windows). Mantenga juntos todos los archivos de cada directorio <code>publish</code>.</p>
+    <pre>native/majorsilence-reporting-rdlnative/linux-x64/publish/rdlnative.so
+native/majorsilence-pdfnative/linux-x64/publish/pdfnative.so</pre>
   </div>
 
-  <hr class="docs-rule" id="api">
+  <hr class="docs-rule" id="report">
 
   <div class="docs-section">
-    <h2 class="docs-h2">API principal</h2>
-    <p class="docs-p">Las tres clases comparten la misma interfaz (espacio de nombres PSR-4 <code>MajorsilenceReporting\</code>):</p>
-    <table class="api-table">
-      <thead><tr><th>Método</th><th>Descripción</th></tr></thead>
-      <tbody>
-        <tr><td>set_connection_string(string $cs)</td><td>Establece la cadena de conexión a la base de datos. Llamar antes de <code>export</code>.</td></tr>
-        <tr><td>set_parameter(string $name, string $value)</td><td>Define un parámetro de informe con nombre. Se puede llamar tantas veces como sea necesario.</td></tr>
-        <tr><td>export(string $type, string $path)</td><td>Renderiza el informe y escribe la salida en <code>$path</code> en disco.</td></tr>
-        <tr><td>export_to_memory(string $type): string</td><td>Renderiza y devuelve la salida como una cadena binaria (para PDF, TIFF, RTF, XLSX) o una cadena UTF-8 (para CSV, XML, HTML).</td></tr>
-      </tbody>
-    </table>
+    <h2 class="docs-h2">Generar un informe</h2>
+    <p class="docs-p">Descargue los informes y la base de datos de ejemplo que se usan a continuación:</p>
+    <pre>samples=https://raw.githubusercontent.com/majorsilence/Reporting/v27.0.0-alpha.16/Examples
+mkdir -p reports
+curl -fL -o reports/SimpleTest1.rdl $samples/SqliteExamples/SimpleTest1.rdl
+curl -fL -o reports/SimpleTest3WithParameters.rdl $samples/SqliteExamples/SimpleTest3WithParameters.rdl
+curl -fL -o reports/SalesReport.rdl $samples/SetDataFromCode/SalesReport.rdl
+curl -fL -o reports/northwindEF.db $samples/northwindEF.db</pre>
   </div>
 
   <hr class="docs-rule" id="add-data">
 
   <div class="docs-section">
-    <h2 class="docs-h2">Conjuntos de datos en memoria</h2>
-    <p class="docs-p"><code>ReportNative</code> permite suministrar datos completamente en memoria mediante <code>add_data()</code> — sin necesidad de conexión a una base de datos. Pasa un nombre de conjunto de datos y un array de arrays asociativos donde cada valor es una cadena.</p>
-    <pre><span class="tok-kw">$rpt</span>->add_data(<span class="tok-str">'SalesData'</span>, [
-    [<span class="tok-str">'Product'</span> => <span class="tok-str">'PDF Library Pro'</span>,  <span class="tok-str">'Revenue'</span> => <span class="tok-str">'1200.00'</span>, <span class="tok-str">'Units'</span> => <span class="tok-str">'3'</span>],
-    [<span class="tok-str">'Product'</span> => <span class="tok-str">'Report Designer'</span>,   <span class="tok-str">'Revenue'</span> => <span class="tok-str">'250.00'</span>,  <span class="tok-str">'Units'</span> => <span class="tok-str">'1'</span>],
-    [<span class="tok-str">'Product'</span> => <span class="tok-str">'Support (12 mo.)'</span>,  <span class="tok-str">'Revenue'</span> => <span class="tok-str">'500.00'</span>,  <span class="tok-str">'Units'</span> => <span class="tok-str">'1'</span>],
+    <h2 class="docs-h2">Datos desde código PHP</h2>
+    <p class="docs-p"><code>add_data()</code> recibe el nombre de un <code>DataSet</code> del informe y filas indexadas por nombre de campo, así que no hace falta base de datos. Guárdelo como <code>data.php</code> y ejecute <code>php data.php</code>.</p>
+    <pre>&lt;?php
+
+<span class="tok-kw">require</span> <span class="tok-kw">__DIR__</span> . <span class="tok-str">'/vendor/autoload.php'</span>;
+
+<span class="tok-kw">use</span> MajorsilenceReporting\RdlLibrary;
+<span class="tok-kw">use</span> MajorsilenceReporting\ReportNative;
+
+<span class="tok-kw">$lib</span> = RdlLibrary::load(<span class="tok-kw">__DIR__</span> . <span class="tok-str">'/native/majorsilence-reporting-rdlnative/linux-x64/publish/rdlnative.so'</span>);
+
+<span class="tok-kw">$report</span> = <span class="tok-kw">new</span> ReportNative(<span class="tok-kw">$lib</span>, <span class="tok-kw">__DIR__</span> . <span class="tok-str">'/reports/SalesReport.rdl'</span>);
+<span class="tok-kw">$report</span>-&gt;add_data(<span class="tok-str">'Data'</span>, [
+    [<span class="tok-str">'Product'</span> =&gt; <span class="tok-str">'Chai'</span>,  <span class="tok-str">'Region'</span> =&gt; <span class="tok-str">'Europe'</span>,       <span class="tok-str">'Amount'</span> =&gt; <span class="tok-str">'1250.00'</span>, <span class="tok-str">'Quantity'</span> =&gt; <span class="tok-str">'50'</span>],
+    [<span class="tok-str">'Product'</span> =&gt; <span class="tok-str">'Chang'</span>, <span class="tok-str">'Region'</span> =&gt; <span class="tok-str">'Asia Pacific'</span>, <span class="tok-str">'Amount'</span> =&gt; <span class="tok-str">'980.50'</span>,  <span class="tok-str">'Quantity'</span> =&gt; <span class="tok-str">'42'</span>],
 ]);
 
-<span class="tok-kw">$data</span> = <span class="tok-kw">$rpt</span>->export_to_memory(<span class="tok-str">'pdf'</span>);</pre>
-    <div class="docs-note">
-      <code>add_data()</code> solo está disponible en <code>ReportNative</code>, no en <code>Report</code> ni <code>ReportAot</code>. El nombre del conjunto de datos debe coincidir con un conjunto de datos definido en el archivo <code>.rdl</code>. Todos los valores de campo deben ser cadenas.
-    </div>
+<span class="tok-kw">$report</span>-&gt;export(<span class="tok-str">'pdf'</span>, <span class="tok-kw">__DIR__</span> . <span class="tok-str">'/sales.pdf'</span>);   <span class="tok-cm">// a un archivo</span>
+<span class="tok-kw">echo</span> <span class="tok-kw">$report</span>-&gt;export_to_memory(<span class="tok-str">'csv'</span>);            <span class="tok-cm">// a una cadena</span></pre>
+    <p class="docs-p">Los valores se pasan como cadenas. Dé las mismas claves a todas las filas (la primera fila decide las columnas). Un conjunto de datos sin filas se ignora y se ejecuta la consulta del propio informe. Un nombre que no exista en el informe no produce ningún error.</p>
+  </div>
+
+  <hr class="docs-rule" id="database">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">Base de datos y parámetros</h2>
+    <div class="docs-note"><strong>SQLite necesita <code>LD_PRELOAD</code> en Linux con <code>27.0.0-alpha.16</code>.</strong> Sin él, el informe se genera <strong>sin filas y sin error</strong>. Ejecute su script así:</div>
+    <pre>sqlite="$PWD/native/majorsilence-reporting-rdlnative/linux-x64/publish/libe_sqlite3.so"
+LD_PRELOAD="$sqlite libm.so.6" php database.php</pre>
+    <p class="docs-p">Usar <code>putenv()</code> dentro del script es demasiado tarde. Mantenga <code>libm.so.6</code> en esa posición; de lo contrario, otros programas que hereden la variable pueden fallar. Defínala por orden o por servicio, no con un <code>export</code> global.</p>
+    <p class="docs-p"><code>set_connection_string()</code> sustituye la cadena de conexión del archivo <code>.rdl</code> y <code>set_parameter()</code> define un parámetro del informe. Guárdelo como <code>database.php</code>. El segundo ejemplo declara sus parámetros pero no los imprime; un informe solo muestra un parámetro donde hace referencia a él, por ejemplo <code>=Parameters!TestParam1.Value</code>.</p>
+    <pre>&lt;?php
+
+<span class="tok-kw">require</span> <span class="tok-kw">__DIR__</span> . <span class="tok-str">'/vendor/autoload.php'</span>;
+
+<span class="tok-kw">use</span> MajorsilenceReporting\RdlLibrary;
+<span class="tok-kw">use</span> MajorsilenceReporting\ReportNative;
+
+<span class="tok-kw">$lib</span> = RdlLibrary::load(<span class="tok-kw">__DIR__</span> . <span class="tok-str">'/native/majorsilence-reporting-rdlnative/linux-x64/publish/rdlnative.so'</span>);
+<span class="tok-kw">$connection</span> = <span class="tok-str">'Data Source='</span> . <span class="tok-kw">__DIR__</span> . <span class="tok-str">'/reports/northwindEF.db'</span>;
+
+<span class="tok-kw">$employees</span> = <span class="tok-kw">new</span> ReportNative(<span class="tok-kw">$lib</span>, <span class="tok-kw">__DIR__</span> . <span class="tok-str">'/reports/SimpleTest1.rdl'</span>);
+<span class="tok-kw">$employees</span>-&gt;set_connection_string(<span class="tok-kw">$connection</span>);
+<span class="tok-kw">$employees</span>-&gt;export(<span class="tok-str">'pdf'</span>, <span class="tok-kw">__DIR__</span> . <span class="tok-str">'/employees.pdf'</span>);
+
+<span class="tok-kw">$customers</span> = <span class="tok-kw">new</span> ReportNative(<span class="tok-kw">$lib</span>, <span class="tok-kw">__DIR__</span> . <span class="tok-str">'/reports/SimpleTest3WithParameters.rdl'</span>);
+<span class="tok-kw">$customers</span>-&gt;set_connection_string(<span class="tok-kw">$connection</span>);
+<span class="tok-kw">$customers</span>-&gt;set_parameter(<span class="tok-str">'TestParam1'</span>, <span class="tok-str">'I am a parameter value.'</span>);
+<span class="tok-kw">$customers</span>-&gt;set_parameter(<span class="tok-str">'TestParam2'</span>, <span class="tok-str">'The second parameter.'</span>);
+<span class="tok-kw">$customers</span>-&gt;export(<span class="tok-str">'pdf'</span>, <span class="tok-kw">__DIR__</span> . <span class="tok-str">'/customers.pdf'</span>);</pre>
+    <p class="docs-p">El controlador de base de datos lo determina <code>&lt;DataProvider&gt;</code> en el informe. Desde PHP se probaron SQLite (<code>Microsoft.Data.Sqlite</code>) y PostgreSQL (<code>PostgreSQL</code>). Para PostgreSQL:</p>
+    <pre><span class="tok-kw">$report</span>-&gt;set_connection_string(<span class="tok-str">'Host=localhost;Database=mydb;Username=report;Password=secret'</span>);</pre>
+    <div class="docs-note"><strong>Los errores de base de datos no se notifican.</strong> Una contraseña incorrecta, una base inexistente o una consulta que falla no lanzan ninguna excepción, solo producen un informe sin datos. Revise el resultado.</div>
   </div>
 
   <hr class="docs-rule" id="formats">
@@ -323,19 +331,260 @@ header(<span class="tok-str">'Content-Type: application/pdf'</span>);
   <div class="docs-section">
     <h2 class="docs-h2">Formatos de exportación</h2>
     <table class="api-table">
-      <thead><tr><th>Cadena de formato</th><th>Salida</th><th>Disponible en</th></tr></thead>
+      <thead><tr><th>Cadena de formato</th><th>Salida</th></tr></thead>
       <tbody>
-        <tr><td><code>pdf</code></td><td>PDF</td><td>Todos los modos</td></tr>
-        <tr><td><code>csv</code></td><td>Texto CSV</td><td>Todos los modos</td></tr>
-        <tr><td><code>xlsx</code></td><td>Libro de Excel</td><td>Todos los modos</td></tr>
-        <tr><td><code>xml</code></td><td>Datos XML</td><td>Todos los modos</td></tr>
-        <tr><td><code>rtf</code></td><td>Rich Text Format</td><td>Todos los modos</td></tr>
-        <tr><td><code>tif</code></td><td>Imagen TIFF (color)</td><td>Todos los modos</td></tr>
-        <tr><td><code>html</code></td><td>HTML</td><td>Todos los modos</td></tr>
-        <tr><td><code>xlsx_table</code></td><td>Excel (estilo tabla)</td><td>Solo ReportAot + ReportNative</td></tr>
-        <tr><td><code>tifb</code></td><td>Imagen TIFF (blanco y negro)</td><td>Solo ReportAot + ReportNative</td></tr>
-        <tr><td><code>mht</code></td><td>Archivo web MHTML</td><td>Solo ReportAot + ReportNative</td></tr>
+        <tr><td><code>pdf</code></td><td>PDF</td></tr>
+        <tr><td><code>csv</code></td><td>CSV</td></tr>
+        <tr><td><code>xlsx</code></td><td>Libro de Excel</td></tr>
+        <tr><td><code>xlsx_table</code></td><td>Libro de Excel con estilo de tabla</td></tr>
+        <tr><td><code>xml</code></td><td>XML</td></tr>
+        <tr><td><code>html</code></td><td>HTML</td></tr>
+        <tr><td><code>mht</code></td><td>MHTML</td></tr>
+        <tr><td><code>rtf</code></td><td>Rich Text Format</td></tr>
+        <tr><td><code>tif</code></td><td>TIFF en color (archivos grandes)</td></tr>
+        <tr><td><code>tifb</code></td><td>TIFF en blanco y negro</td></tr>
       </tbody>
     </table>
+    <p class="docs-p">Cualquier otro nombre, incluidos <code>docx</code>, <code>pptx</code> y <code>svg</code>, produce un PDF sin avisar.</p>
+    <div class="docs-note"><strong>Los bloques <code>&lt;Code&gt;</code> no se ejecutan.</strong> En las pruebas, un informe con código personalizado salió en blanco y sin error. Use las funciones de expresión integradas, o calcule los valores en PHP y páselos al informe.</div>
+  </div>
+
+  <hr class="docs-rule" id="api">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">API</h2>
+    <table class="api-table">
+      <thead><tr><th>Llamada</th><th>Descripción</th></tr></thead>
+      <tbody>
+        <tr><td>RdlLibrary::load($path)</td><td>Carga la biblioteca y devuelve su manejador.</td></tr>
+        <tr><td>new ReportNative($lib, $rdlPath)</td><td>Un informe para generar.</td></tr>
+        <tr><td>set_connection_string($cs)</td><td>Sustituye la cadena de conexión del informe.</td></tr>
+        <tr><td>set_parameter($name, $value)</td><td>Define un parámetro del informe (cadenas).</td></tr>
+        <tr><td>add_data($dataSet, $rows)</td><td>Suministra filas desde PHP.</td></tr>
+        <tr><td>export($format, $path)</td><td>Genera un archivo.</td></tr>
+        <tr><td>export_to_memory($format)</td><td>Genera y devuelve los bytes como cadena.</td></tr>
+      </tbody>
+    </table>
+    <p class="docs-p">Los fallos al abrir o generar lanzan <code>RuntimeException</code>.</p>
+  </div>
+
+  <hr class="docs-rule" id="web">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">Aplicaciones web</h2>
+    <p class="docs-p">Defina <code>ffi.enable=true</code> en <code>php.ini</code>, genere el informe en una cadena y envíela.</p>
+    <pre>&lt;?php
+
+<span class="tok-kw">require</span> <span class="tok-kw">__DIR__</span> . <span class="tok-str">'/vendor/autoload.php'</span>;
+
+<span class="tok-kw">use</span> MajorsilenceReporting\RdlLibrary;
+<span class="tok-kw">use</span> MajorsilenceReporting\ReportNative;
+
+<span class="tok-kw">$lib</span> = RdlLibrary::load(<span class="tok-kw">__DIR__</span> . <span class="tok-str">'/native/majorsilence-reporting-rdlnative/linux-x64/publish/rdlnative.so'</span>);
+
+<span class="tok-kw">$report</span> = <span class="tok-kw">new</span> ReportNative(<span class="tok-kw">$lib</span>, <span class="tok-kw">__DIR__</span> . <span class="tok-str">'/reports/SimpleTest1.rdl'</span>);
+<span class="tok-kw">$report</span>-&gt;set_connection_string(<span class="tok-str">'Data Source='</span> . <span class="tok-kw">__DIR__</span> . <span class="tok-str">'/reports/northwindEF.db'</span>);
+<span class="tok-kw">$bytes</span> = <span class="tok-kw">$report</span>-&gt;export_to_memory(<span class="tok-str">'pdf'</span>);
+
+header(<span class="tok-str">'Content-Type: application/pdf'</span>);
+header(<span class="tok-str">'Content-Disposition: inline; filename="employees.pdf"'</span>);
+header(<span class="tok-str">'Content-Length: '</span> . strlen(<span class="tok-kw">$bytes</span>));
+<span class="tok-kw">echo</span> <span class="tok-kw">$bytes</span>;</pre>
+    <p class="docs-p">Para informes SQLite, <code>LD_PRELOAD</code> debe estar definida cuando arranca el proceso PHP-FPM. Con systemd, ejecute <code>sudo systemctl edit php8.5-fpm</code> (use su versión), añada las líneas siguientes y reinicie el servicio. PHP-FPM se probó con la variable definida directamente en el proceso; el paso de systemd no se ejecutó.</p>
+    <pre>[Service]
+Environment="LD_PRELOAD=/srv/app/native/majorsilence-reporting-rdlnative/linux-x64/publish/libe_sqlite3.so libm.so.6"</pre>
+  </div>
+
+  <hr class="docs-rule" id="pdf">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">Crear documentos PDF</h2>
+    <p class="docs-p">Las coordenadas se expresan en puntos (1/72 de pulgada) desde la esquina superior izquierda. A4 mide 595.28 x 841.89 y US Letter 612 x 792.</p>
+    <h3 class="docs-h3">Hola mundo</h3>
+    <pre>&lt;?php
+
+<span class="tok-kw">require</span> <span class="tok-kw">__DIR__</span> . <span class="tok-str">'/vendor/autoload.php'</span>;
+
+<span class="tok-kw">use</span> MajorsilencePdf\PdfDocument;
+<span class="tok-kw">use</span> MajorsilencePdf\PdfLibrary;
+<span class="tok-kw">use</span> MajorsilencePdf\PdfStyle;
+
+<span class="tok-kw">$pdf</span> = PdfLibrary::load(<span class="tok-kw">__DIR__</span> . <span class="tok-str">'/native/majorsilence-pdfnative/linux-x64/publish/pdfnative.so'</span>);
+
+<span class="tok-kw">$doc</span> = <span class="tok-kw">new</span> PdfDocument(<span class="tok-kw">$pdf</span>);
+<span class="tok-kw">$doc</span>-&gt;setTitle(<span class="tok-str">'Hello'</span>)-&gt;setAuthor(<span class="tok-str">'My App'</span>);
+<span class="tok-kw">$page</span> = <span class="tok-kw">$doc</span>-&gt;addPage(595.28, 841.89); <span class="tok-cm">// A4</span>
+
+<span class="tok-kw">$heading</span> = <span class="tok-kw">new</span> PdfStyle(<span class="tok-kw">$pdf</span>);
+<span class="tok-kw">$heading</span>-&gt;setSize(24)-&gt;setBold();
+<span class="tok-kw">$page</span>-&gt;drawText(<span class="tok-str">'Hello, PDF!'</span>, 72, 80, <span class="tok-kw">$heading</span>);
+<span class="tok-kw">$heading</span>-&gt;close();
+
+<span class="tok-kw">$page</span>-&gt;drawText(<span class="tok-str">'Text with the default style: Helvetica, 12 pt.'</span>, 72, 110);
+
+<span class="tok-kw">$page</span>-&gt;close();
+<span class="tok-kw">$doc</span>-&gt;save(<span class="tok-kw">__DIR__</span> . <span class="tok-str">'/hello.pdf'</span>);
+<span class="tok-kw">$doc</span>-&gt;close();</pre>
+    <h3 class="docs-h3">Tablas, formas, enlaces y texto ajustado</h3>
+    <p class="docs-p">El bucle de ajuste usa <code>mb_substr()</code>, de la extensión <code>mbstring</code>.</p>
+    <pre>&lt;?php
+
+<span class="tok-kw">require</span> <span class="tok-kw">__DIR__</span> . <span class="tok-str">'/vendor/autoload.php'</span>;
+
+<span class="tok-kw">use</span> MajorsilencePdf\PdfDocument;
+<span class="tok-kw">use</span> MajorsilencePdf\PdfLibrary;
+<span class="tok-kw">use</span> MajorsilencePdf\PdfStyle;
+<span class="tok-kw">use</span> MajorsilencePdf\PdfTable;
+<span class="tok-kw">use</span> <span class="tok-kw">const</span> MajorsilencePdf\DECOR_UNDERLINE;
+
+<span class="tok-kw">$pdf</span> = PdfLibrary::load(<span class="tok-kw">__DIR__</span> . <span class="tok-str">'/native/majorsilence-pdfnative/linux-x64/publish/pdfnative.so'</span>);
+
+<span class="tok-kw">$doc</span> = <span class="tok-kw">new</span> PdfDocument(<span class="tok-kw">$pdf</span>);
+<span class="tok-kw">$page</span> = <span class="tok-kw">$doc</span>-&gt;addPage(612, 792); <span class="tok-cm">// US Letter</span>
+
+<span class="tok-cm">// Formas. Los colores van de 0 a 255.</span>
+<span class="tok-kw">$page</span>-&gt;drawRect(0, 0, 612, 60, fillRgb: [26, 86, 160]);
+<span class="tok-kw">$page</span>-&gt;drawEllipse(540, 15, 30, 30, fillRgb: [255, 255, 255]);
+<span class="tok-kw">$page</span>-&gt;drawLine(72, 130, 540, 130, 200, 200, 200, 0.5);
+
+<span class="tok-kw">$title</span> = <span class="tok-kw">new</span> PdfStyle(<span class="tok-kw">$pdf</span>);
+<span class="tok-kw">$title</span>-&gt;setSize(20)-&gt;setBold()-&gt;setColor(255, 255, 255);
+<span class="tok-kw">$page</span>-&gt;drawText(<span class="tok-str">'Invoice 1001'</span>, 72, 38, <span class="tok-kw">$title</span>);
+<span class="tok-kw">$title</span>-&gt;close();
+
+<span class="tok-kw">$table</span> = <span class="tok-kw">new</span> PdfTable(<span class="tok-kw">$pdf</span>, [200, 60, 100, 100]); <span class="tok-cm">// anchos de columna</span>
+<span class="tok-kw">$table</span>-&gt;setHeaderBg(26, 86, 160)
+      -&gt;setAlternateBg(240, 245, 252)
+      -&gt;setBorder(200, 200, 200, 0.5)
+      -&gt;setCellPadding(5)
+      -&gt;addRow(<span class="tok-str">'Product'</span>, <span class="tok-str">'Qty'</span>, <span class="tok-str">'Unit price'</span>, <span class="tok-str">'Total'</span>)
+      -&gt;addRow(<span class="tok-str">'Chai'</span>, <span class="tok-str">'3'</span>, <span class="tok-str">'18.00'</span>, <span class="tok-str">'54.00'</span>)
+      -&gt;addRow(<span class="tok-str">'Chang'</span>, <span class="tok-str">'2'</span>, <span class="tok-str">'19.00'</span>, <span class="tok-str">'38.00'</span>);
+<span class="tok-kw">$page</span>-&gt;drawTable(<span class="tok-kw">$table</span>, 72, 150);
+<span class="tok-kw">$table</span>-&gt;close();
+
+<span class="tok-kw">$link</span> = <span class="tok-kw">new</span> PdfStyle(<span class="tok-kw">$pdf</span>);
+<span class="tok-kw">$link</span>-&gt;setColor(26, 86, 160)-&gt;setDecoration(DECOR_UNDERLINE);
+<span class="tok-kw">$page</span>-&gt;drawText(<span class="tok-str">'example.com'</span>, 72, 260, <span class="tok-kw">$link</span>);
+<span class="tok-kw">$page</span>-&gt;addLink(72, 248, 70, 16, <span class="tok-str">'https://example.com'</span>);
+<span class="tok-kw">$link</span>-&gt;close();
+
+<span class="tok-cm">// drawTextbox devuelve cuántos caracteres cupieron en el cuadro.</span>
+<span class="tok-cm">// lineSpacing es un múltiplo del tamaño de la fuente.</span>
+<span class="tok-kw">$body</span> = <span class="tok-kw">new</span> PdfStyle(<span class="tok-kw">$pdf</span>);
+<span class="tok-kw">$body</span>-&gt;setSize(11)-&gt;setItalic();
+<span class="tok-kw">$terms</span> = str_repeat(<span class="tok-str">'Payment is due within thirty days of the invoice date. '</span>, 60);
+<span class="tok-kw">$top</span> = 300;
+<span class="tok-kw">while</span> (<span class="tok-kw">$terms</span> !== <span class="tok-str">''</span>) {
+    <span class="tok-kw">$fitted</span> = <span class="tok-kw">$page</span>-&gt;drawTextbox(<span class="tok-kw">$terms</span>, 72, <span class="tok-kw">$top</span>, 468, 720 - <span class="tok-kw">$top</span>, <span class="tok-kw">$body</span>, lineSpacing: 1.3);
+    <span class="tok-kw">if</span> (<span class="tok-kw">$fitted</span> &lt;= 0) {
+        <span class="tok-kw">break</span>;
+    }
+    <span class="tok-kw">$terms</span> = mb_substr(<span class="tok-kw">$terms</span>, <span class="tok-kw">$fitted</span>);
+    <span class="tok-kw">if</span> (<span class="tok-kw">$terms</span> !== <span class="tok-str">''</span>) {
+        <span class="tok-kw">$page</span>-&gt;close();
+        <span class="tok-kw">$page</span> = <span class="tok-kw">$doc</span>-&gt;addPage(612, 792);
+        <span class="tok-kw">$top</span> = 72;
+    }
+}
+<span class="tok-kw">$body</span>-&gt;close();
+
+<span class="tok-kw">$page</span>-&gt;close();
+<span class="tok-kw">$bytes</span> = <span class="tok-kw">$doc</span>-&gt;saveToMemory(); <span class="tok-cm">// o $doc-&gt;save($path)</span>
+<span class="tok-kw">$doc</span>-&gt;close();
+file_put_contents(<span class="tok-kw">__DIR__</span> . <span class="tok-str">'/invoice.pdf'</span>, <span class="tok-kw">$bytes</span>);</pre>
+    <h3 class="docs-h3">Imágenes y texto Unicode</h3>
+    <p class="docs-p">Las fuentes integradas solo cubren Windows-1252; para otros caracteres use <code>setFontFile()</code> con una fuente TrueType. Las celdas de tabla siempre usan la fuente integrada. Este ejemplo necesita un <code>photo.jpg</code> y <code>fonts-dejavu-core</code>.</p>
+    <pre>&lt;?php
+
+<span class="tok-kw">require</span> <span class="tok-kw">__DIR__</span> . <span class="tok-str">'/vendor/autoload.php'</span>;
+
+<span class="tok-kw">use</span> MajorsilencePdf\PdfDocument;
+<span class="tok-kw">use</span> MajorsilencePdf\PdfLibrary;
+<span class="tok-kw">use</span> MajorsilencePdf\PdfStyle;
+
+<span class="tok-kw">$pdf</span> = PdfLibrary::load(<span class="tok-kw">__DIR__</span> . <span class="tok-str">'/native/majorsilence-pdfnative/linux-x64/publish/pdfnative.so'</span>);
+
+<span class="tok-kw">$doc</span> = <span class="tok-kw">new</span> PdfDocument(<span class="tok-kw">$pdf</span>);
+<span class="tok-kw">$page</span> = <span class="tok-kw">$doc</span>-&gt;addPage();
+
+<span class="tok-cm">// Un JPEG: pase 0, 0 para leer el tamaño en píxeles de los datos.</span>
+<span class="tok-kw">$page</span>-&gt;drawImage(file_get_contents(<span class="tok-kw">__DIR__</span> . <span class="tok-str">'/photo.jpg'</span>), 0, 0, 72, 72, 200, 150, isJpeg: true);
+
+<span class="tok-cm">// RGB24 sin comprimir: 3 bytes por píxel.</span>
+<span class="tok-kw">$page</span>-&gt;drawImage(str_repeat(<span class="tok-str">"\xff\x00\x00"</span>, 16 * 16), 16, 16, 300, 72, 50, 50);
+
+<span class="tok-kw">$style</span> = <span class="tok-kw">new</span> PdfStyle(<span class="tok-kw">$pdf</span>);
+<span class="tok-kw">$style</span>-&gt;setFontFile(<span class="tok-str">'/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'</span>)-&gt;setSize(14);
+<span class="tok-kw">$page</span>-&gt;drawText(<span class="tok-str">'Ελληνικά, Привет'</span>, 72, 260, <span class="tok-kw">$style</span>);
+<span class="tok-kw">$style</span>-&gt;close();
+
+<span class="tok-kw">$page</span>-&gt;close();
+<span class="tok-kw">$doc</span>-&gt;save(<span class="tok-kw">__DIR__</span> . <span class="tok-str">'/images.pdf'</span>);
+<span class="tok-kw">$doc</span>-&gt;close();</pre>
+    <h3 class="docs-h3">Contraseñas y combinación</h3>
+    <p class="docs-p">Combina los archivos creados por los ejemplos de hola mundo y de factura. Las bibliotecas de informes y de PDF pueden cargarse en el mismo script.</p>
+    <pre>&lt;?php
+
+<span class="tok-kw">require</span> <span class="tok-kw">__DIR__</span> . <span class="tok-str">'/vendor/autoload.php'</span>;
+
+<span class="tok-kw">use</span> MajorsilencePdf\PdfDocument;
+<span class="tok-kw">use</span> MajorsilencePdf\PdfLibrary;
+<span class="tok-kw">use</span> MajorsilencePdf\PdfMerger;
+<span class="tok-kw">use</span> <span class="tok-kw">const</span> MajorsilencePdf\PERM_COPY_TEXT;
+<span class="tok-kw">use</span> <span class="tok-kw">const</span> MajorsilencePdf\PERM_PRINT;
+
+<span class="tok-kw">$pdf</span> = PdfLibrary::load(<span class="tok-kw">__DIR__</span> . <span class="tok-str">'/native/majorsilence-pdfnative/linux-x64/publish/pdfnative.so'</span>);
+
+<span class="tok-cm">// Protección con contraseña. AES-256 salvo que pase aes256: false.</span>
+<span class="tok-kw">$doc</span> = <span class="tok-kw">new</span> PdfDocument(<span class="tok-kw">$pdf</span>);
+<span class="tok-kw">$doc</span>-&gt;setSecurity(
+    userPassword: <span class="tok-str">'open-me'</span>,
+    ownerPassword: <span class="tok-str">'owner-secret'</span>,
+    permissions: PERM_PRINT | PERM_COPY_TEXT,
+);
+<span class="tok-kw">$page</span> = <span class="tok-kw">$doc</span>-&gt;addPage();
+<span class="tok-kw">$page</span>-&gt;drawText(<span class="tok-str">'Confidential'</span>, 72, 80);
+<span class="tok-kw">$page</span>-&gt;close();
+<span class="tok-kw">$doc</span>-&gt;save(<span class="tok-kw">__DIR__</span> . <span class="tok-str">'/secure.pdf'</span>);
+<span class="tok-kw">$doc</span>-&gt;close();
+
+<span class="tok-cm">// Combinar.</span>
+<span class="tok-kw">$merger</span> = <span class="tok-kw">new</span> PdfMerger(<span class="tok-kw">$pdf</span>);
+<span class="tok-kw">$merger</span>-&gt;addBytes(file_get_contents(<span class="tok-kw">__DIR__</span> . <span class="tok-str">'/hello.pdf'</span>))
+       -&gt;addBytes(file_get_contents(<span class="tok-kw">__DIR__</span> . <span class="tok-str">'/invoice.pdf'</span>))
+       -&gt;save(<span class="tok-kw">__DIR__</span> . <span class="tok-str">'/merged.pdf'</span>);
+<span class="tok-kw">$merger</span>-&gt;close();</pre>
+  </div>
+
+  <hr class="docs-rule" id="errors">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">Errores comunes</h2>
+    <table class="api-table err-table">
+      <thead><tr><th>Qué aparece</th><th>Causa y solución</th></tr></thead>
+      <tbody>
+        <tr><td>Composer no encuentra el paquete o solo ofrece una versión anterior</td><td>Añada los repositorios VCS y requiera <code>27.0.0-alpha.16</code>.</td></tr>
+        <tr><td><code>version `GLIBC_2.43' not found</code></td><td>El sistema es demasiado antiguo para la biblioteca. Vea <a href="#requirements">Requisitos</a>.</td></tr>
+        <tr><td><code>FFI API is restricted by "ffi.enable" configuration directive</code></td><td>Defina <code>ffi.enable=true</code> en <code>php.ini</code> y reinicie PHP.</td></tr>
+        <tr><td><code>Class "FFI" not found</code></td><td>Instale o active la extensión FFI.</td></tr>
+        <tr><td><code>Unable to load shared library 'libSkiaSharp'</code></td><td>Instale <code>libfontconfig1</code> y mantenga juntos todos los archivos del directorio <code>publish</code>.</td></tr>
+        <tr><td><code>Couldn't find a valid ICU package</code></td><td>Instale <code>libicu</code>.</td></tr>
+        <tr><td>Sin datos, o "Query returned no rows"</td><td>SQLite sin <code>LD_PRELOAD</code>, o un error de base de datos que no se notificó.</td></tr>
+        <tr><td><code>Segmentation fault</code> cuando un informe abre SQLite</td><td>No apunte <code>LD_LIBRARY_PATH</code> al directorio de la biblioteca. Use <code>LD_PRELOAD</code>.</td></tr>
+        <tr><td><code>cannot be rendered with the standard font</code></td><td>Use <code>setFontFile()</code> con una fuente TrueType.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <hr class="docs-rule" id="source">
+
+  <div class="docs-section">
+    <h2 class="docs-h2">Código fuente</h2>
+    <ul class="docs-p">
+      <li>Bindings de informes: <a href="https://github.com/majorsilence/reporting-php">github.com/majorsilence/reporting-php</a></li>
+      <li>Bindings de PDF: <a href="https://github.com/majorsilence/pdf-php">github.com/majorsilence/pdf-php</a></li>
+      <li>Motor y versiones: <a href="https://github.com/majorsilence/Reporting">github.com/majorsilence/Reporting</a></li>
+    </ul>
   </div>
 </div>
