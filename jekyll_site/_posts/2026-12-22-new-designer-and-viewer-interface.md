@@ -43,6 +43,8 @@ The reader has the same ribbon and tabs. The viewer inside it, which is also the
 
 The map file designer gets the same treatment, with a list of shapes that follows the selection.
 
+![The map file designer with a list of shapes and a map of sales regions]({{ site.baseurl }}/assets/images/designer-ui/map-light.webp)
+
 ---
 
 ## If you embed the viewer

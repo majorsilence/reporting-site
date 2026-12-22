@@ -2,7 +2,7 @@
 layout: post
 title: "Replacing Crystal Reports and SSRS with Majorsilence Reporting"
 date: 2026-06-20
-last_modified: 2026-06-20
+last_modified: 2026-12-22
 description: "A migration guide from Crystal Reports and SSRS to Majorsilence Reporting, an open, cross-platform .NET alternative."
 comments: true
 enable_syntax_highlighting: true
@@ -85,7 +85,7 @@ And because RDL is an open Microsoft specification, your report definitions aren
 | | |
 |---|---|
 | No built-in report portal | No browser-based report catalog, subscriptions, or scheduled delivery; you build that layer yourself |
-| Windows-only designer | The drag-and-drop designer runs on Windows (rendering is cross-platform) |
+| Cross-platform designer is in alpha | The drag-and-drop designer runs on Windows, macOS and Linux from 27.x, which is still a pre-release |
 | Smaller community | Fewer Stack Overflow answers and third-party tutorials than Crystal Reports or SSRS |
 | No managed cloud service | No hosted version; you own the infrastructure |
 | RDL learning curve | If your team has never written RDL, there is initial learning investment |
@@ -102,7 +102,7 @@ And because RDL is an open Microsoft specification, your report definitions aren
 | Report format | Open RDL (XML) | Binary .rpt | Open RDL (XML) |
 | Deployment model | NuGet package | Runtime redistributable | Dedicated report server |
 | Report portal | No (build your own) | Partial (Crystal Reports Server) | Yes (SSRS web portal) |
-| Designer | Windows GUI | Windows GUI | Windows (SSDT / SSRS) |
+| Designer | Windows, macOS, Linux (27.x alpha) | Windows GUI | Windows (SSDT / SSRS) |
 | Built-in scheduling | No | No | Yes |
 | Data sources | SQL, JSON, XML, C# objects | Primarily SQL databases | SQL and OLE DB |
 | Output formats | 7+ | PDF, Excel, Word, HTML | PDF, Excel, Word, HTML, CSV |
